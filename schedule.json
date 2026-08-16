@@ -1,0 +1,13 @@
+{
+  "schedule": [
+    { "task": "WAKE UP",          "start": "06:25", "duration_min": 5  },
+    { "task": "SHOWER",           "start": "06:30", "duration_min": 15 },
+    { "task": "BRUSH TEETH",      "start": "06:50", "duration_min": 5  },
+    { "task": "BREAKFAST + MEDS", "start": "07:00", "duration_min": 20 },
+    { "task": "FREE TIME",        "start": "07:25", "duration_min": 95 },
+    { "task": "DINNER",           "start": "19:00", "duration_min": 30 },
+    { "task": "SHOWER",           "start": "19:35", "duration_min": 15 },
+    { "task": "BRUSH TEETH",      "start": "19:55", "duration_min": 5  },
+    { "task": "BEDTIME",          "start": "20:00", "duration_min": 30 }
+  ]
+}
