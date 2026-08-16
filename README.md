@@ -14,15 +14,19 @@ A non-interactive, kiosk-mode task countdown system designed for ADHD task initi
 **Sprint 2: Planned** — Production deployment to SBC + LineageOS tablet
 
 ## Purpose
-...
-
-## Purpose
 
 Provides a visual and auditory cue system for daily routine tasks (showering, brushing teeth, medication, etc.) without requiring user interaction. The display acts as a neutral "traffic light" — eliminating interpersonal confrontation around task initiation.
 
 ## Architecture
 
-[SBC (Flask)] ──HTTP──> [Tablet (LineageOS Kiosk)] │ │ ├─ schedule.json └─ Browser (Fullscreen) └─ /api/time └─ Single HTML page /api/schedule └─ JS countdown + audio
+[SBC (Flask)]  ──HTTP──> [ Tablet (LineageOS Kiosk)] 
+                           │ 
+                           ├─ schedule.json 
+                           └─ Browser (Fullscreen)
+                              └─ /api/time 
+                              └─ Single HTML page 
+                              └─ /api/schedule 
+                              └─ JS countdown + audio
 
 - **Server**: Python Flask on an SBC (Raspberry Pi or similar), serves a static HTML page, a JSON schedule config, and a server-time endpoint for clock sync
 - **Client**: Single HTML page with embedded JavaScript, designed to run in a locked-down browser on an Android tablet
