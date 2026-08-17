@@ -3,59 +3,59 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Sam Routine</title>
+<title>FocusFlow</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
     width: 100%; height: 100%;
     overflow: hidden;
     font-family: 'Helvetica Neue', Arial, sans-serif;
-    transition: background-color 0.5s ease;
-  }
-
-  /* ---- STATES ---- */
-  body.pending { background-color: #FFB300; color: #1a1a1a; }
-  body.active  { background-color: #00C853; color: #ffffff; }
-  body.missed  { background-color: #D50000; color: #ffffff; }
-  body.idle    { background-color: #263238; color: #ECEFF1; }
-  body.done    { background-color: #1565C0; color: #ffffff; }
-
-  /* ---- LAYOUT ---- */
-  #container {
+    background-color: #263238;
+    color: #ECEFF1;
     display: flex;
     flex-direction: column;
+  }
+
+  /* ---- HEADER (Fixed Top) ---- */
+  #header {
+    height: 15vh;
+    width: 100%;
+    display: flex;
     align-items: center;
-    justify-content: center;
-    height: 100%;
-    text-align: center;
+    justify-content: space-between;
+    padding: 0 4vw;
+    background-color: rgba(0,0,0,0.2);
+    z-index: 10;
   }
-  #state-label {
-    font-size: 3.5vw;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    opacity: 0.7;
-  }
-  #task-name {
-    font-size: 9vw;
-    font-weight: 900;
-    margin: 2vh 0 3vh 0;
-    letter-spacing: 0.02em;
-  }
-  #countdown {
-    font-size: 22vw;
+  #header-clock {
+    font-size: 5vw;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
-    margin-bottom: 4vh;
   }
-  #next-task {
+  #header-date {
     font-size: 2.5vw;
-    font-weight: 400;
+    font-weight: 500;
+    opacity: 0.8;
+    text-align: center;
+  }
+  #header-day {
+    font-size: 2.5vw;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
     opacity: 0.6;
   }
 
-  /* ---- IDLE CLOCK / CALENDAR ---- */
+  /* ---- MAIN CONTENT AREA ---- */
+  #main-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 2vh 2vw;
+    overflow: hidden;
+  }
+
+  /* ---- IDLE VIEW (Centered) ---- */
   #idle-view {
     display: none;
     flex-direction: column;
@@ -63,68 +63,225 @@
     justify-content: center;
     height: 100%;
     width: 100%;
+    text-align: center;
   }
-  #idle-clock {
-    font-size: 18vw;
+  #idle-big-clock {
+    font-size: 12vw;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
-  #idle-date {
-    font-size: 3.5vw;
-    font-weight: 400;
+  #idle-big-date {
+    font-size: 3vw;
+    font-weight: 500;
     margin-top: 1vh;
     opacity: 0.7;
   }
   #idle-divider {
-    width: 60%;
+    width: 50%;
     height: 1px;
     background: rgba(255,255,255,0.15);
     margin: 3vh 0;
   }
   #idle-schedule {
-    font-size: 2.2vw;
+    font-size: 2vw;
     font-weight: 400;
     line-height: 1.8;
-    opacity: 0.55;
+    opacity: 0.6;
+    max-width: 80vw;
   }
   #idle-schedule .sched-item {
     display: flex;
     justify-content: space-between;
-    width: 40vw;
-    margin: 0 auto;
+    width: 100%;
+    margin: 1vh 0;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    padding-bottom: 0.5vh;
   }
   #idle-schedule .sched-time {
-    font-weight: 600;
-    opacity: 0.8;
+    font-weight: 700;
+    width: 10vw;
+    text-align: left;
+  }
+  #idle-schedule .sched-person {
+    font-weight: 700;
+    flex: 1;
+    text-align: left;
+    margin-left: 2vw;
+  }
+  #idle-schedule .sched-task {
+    font-weight: 400;
+    flex: 1;
+    text-align: right;
   }
 
-  /* Subtle pulse animation for missed state */
-  body.missed .missed-pulse {
-    animation: pulse 1s infinite;
+  /* ---- DONE VIEW ---- */
+  #done-view {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
   }
-  @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
+  #done-view .done-label {
+    font-size: 8vw;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+  }
+  #done-view .done-sub {
+    font-size: 3vw;
+    opacity: 0.6;
+    margin-top: 2vh;
+  }
+
+  /* ---- TASK CARDS (Active & Inactive) ---- */
+  #tasks-container {
+    display: none; /* Hidden by default, shown for ACTIVE/COMPLETE */
+    flex: 1;
+    flex-direction: column;
+    gap: 2vh;
+  }
+
+  /* Row of Active Tasks */
+  .active-row {
+    display: flex;
+    flex-direction: row;
+    flex: 1;
+    gap: 2vw;
+    width: 100%;
+  }
+
+  /* Row of Inactive/Upcoming Tasks */
+  .inactive-row {
+    display: flex;
+    flex-direction: row;
+    flex: 0 0 auto; /* Don't grow, just fit content */
+    gap: 2vw;
+    width: 100%;
+    opacity: 0.6;
+  }
+
+  .task-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2vh;
+    border-radius: 1vw;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Active Card Styles */
+  .task-card.active {
+    /* Background set by JS class */
+    color: #fff;
+    box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
+  }
+  
+  /* Complete Card Styles */
+  .task-card.complete {
+    background-color: #FFD700;
+    color: #1a1a1a;
+    box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
+  }
+
+  /* Inactive Card Styles */
+  .task-card.inactive {
+    background-color: rgba(255,255,255,0.05);
+    color: #ECEFF1;
+    border: 1px solid rgba(255,255,255,0.1);
+    flex: 0.5; /* Smaller than active cards */
+    padding: 1vh;
+  }
+
+  /* Card Content */
+  .card-person {
+    font-size: 2vw;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1vh;
+    opacity: 0.8;
+  }
+  .card-task {
+    font-size: 4vw;
+    font-weight: 900;
+    margin-bottom: 1vh;
+    line-height: 1.1;
+  }
+  .card-countdown {
+    font-size: 6vw;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    margin-bottom: 1vh;
+  }
+  .card-next {
+    font-size: 1.5vw;
+    opacity: 0.7;
+    margin-top: auto;
+  }
+  .card-complete-label {
+    font-size: 3vw;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 1vh;
+  }
+  .card-check {
+    font-size: 5vw;
+    margin-bottom: 1vh;
+  }
+
+  /* Responsive Text Sizing */
+  @media (max-width: 768px) {
+    #header-clock { font-size: 8vw; }
+    #header-date { font-size: 4vw; }
+    #header-day { font-size: 4vw; }
+    .card-person { font-size: 4vw; }
+    .card-task { font-size: 6vw; }
+    .card-countdown { font-size: 10vw; }
+    .card-next { font-size: 3vw; }
   }
 </style>
 </head>
 <body>
 
-<!-- Standard routine view -->
-<div id="container">
-  <div id="state-label"></div>
-  <div id="task-name"></div>
-  <div id="countdown"></div>
-  <div id="next-task"></div>
+<!-- Fixed Header -->
+<div id="header">
+  <div id="header-clock">--:--</div>
+  <div id="header-date">--/--/----</div>
+  <div id="header-day">---</div>
 </div>
 
-<!-- Idle clock/calendar view -->
-<div id="idle-view">
-  <div id="idle-clock"></div>
-  <div id="idle-date"></div>
-  <div id="idle-divider"></div>
-  <div id="idle-schedule"></div>
+<!-- Main Content -->
+<div id="main-content">
+  
+  <!-- Idle View -->
+  <div id="idle-view">
+    <div id="idle-big-clock"></div>
+    <div id="idle-big-date"></div>
+    <div id="idle-divider"></div>
+    <div id="idle-schedule"></div>
+  </div>
+
+  <!-- Done View -->
+  <div id="done-view">
+    <div class="done-label">ALL TASKS COMPLETE</div>
+    <div class="done-sub">Great work, everyone</div>
+  </div>
+
+  <!-- Tasks Container (Active/Inactive Rows) -->
+  <div id="tasks-container">
+    <div class="active-row" id="active-row"></div>
+    <div class="inactive-row" id="inactive-row"></div>
+  </div>
+
 </div>
 
 <script>
@@ -134,27 +291,38 @@
   // ---- CONFIG ----
   const SYNC_INTERVAL_MS = 60000;
   const POLL_INTERVAL_MS = 1000;
-  const FORCED_TZ_OFFSET_HOURS = 8;  // Singapore UTC+8
+  const FORCED_TZ_OFFSET_HOURS = 8;
+  const UPCOMING_THRESHOLD_MIN = 30;
+  const COMPLETE_DISPLAY_MS = 120000; // 2 minutes
+
+  // ---- DAY NAMES ----
+  var DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  var DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var MONTH_NAMES = ['January','February','March','April','May','June',
+                     'July','August','September','October','November','December'];
 
   // ---- STATE ----
-  let schedule = [];
-  let serverOffsetMs = 0;
-  let currentState = '';
+  var schedules = {};
+  var serverOffsetMs = 0;
+  var prevStateKey = '';
+  var completeTimers = {};
 
   // ---- DOM ----
-  const elBody = document.body;
-  const elContainer = document.getElementById('container');
-  const elStateLabel = document.getElementById('state-label');
-  const elTaskName = document.getElementById('task-name');
-  const elCountdown = document.getElementById('countdown');
-  const elNextTask = document.getElementById('next-task');
-  const elIdleView = document.getElementById('idle-view');
-  const elIdleClock = document.getElementById('idle-clock');
-  const elIdleDate = document.getElementById('idle-date');
-  const elIdleSchedule = document.getElementById('idle-schedule');
+  var elBody = document.body;
+  var elHeaderClock = document.getElementById('header-clock');
+  var elHeaderDate = document.getElementById('header-date');
+  var elHeaderDay = document.getElementById('header-day');
+  var elIdleView = document.getElementById('idle-view');
+  var elDoneView = document.getElementById('done-view');
+  var elTasksContainer = document.getElementById('tasks-container');
+  var elActiveRow = document.getElementById('active-row');
+  var elInactiveRow = document.getElementById('inactive-row');
+  var elIdleBigClock = document.getElementById('idle-big-clock');
+  var elIdleBigDate = document.getElementById('idle-big-date');
+  var elIdleSchedule = document.getElementById('idle-schedule');
 
   // ---- AUDIO ----
-  let audioCtx = null;
+  var audioCtx = null;
 
   function initAudio() {
     if (!audioCtx) {
@@ -162,17 +330,18 @@
     }
   }
 
-  function playTone(freq, durationMs, count) {
+  function playTone(freq, durationMs, count, spacingMs) {
     if (!audioCtx) return;
     count = count || 1;
-    for (let i = 0; i < count; i++) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+    spacingMs = spacingMs || (durationMs + 150);
+    for (var i = 0; i < count; i++) {
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.frequency.value = freq;
       osc.type = 'sine';
-      const start = audioCtx.currentTime + (i * (durationMs / 1000 + 0.15));
+      var start = audioCtx.currentTime + (i * spacingMs / 1000);
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(0.3, start + 0.02);
       gain.gain.linearRampToValueAtTime(0, start + durationMs / 1000);
@@ -181,22 +350,26 @@
     }
   }
 
-  function playStateSound(state) {
+  function playAscendingTone() {
+    if (!audioCtx) return;
+    playTone(523, 150, 1);
+    setTimeout(function () { playTone(659, 150, 1); }, 200);
+    setTimeout(function () { playTone(784, 300, 1); }, 400);
+  }
+
+  function playActivationSound(beepCount) {
     initAudio();
-    if (state === 'pending')      playTone(880, 150, 1);
-    else if (state === 'active')  playTone(660, 150, 2);
-    else if (state === 'missed')  playTone(440, 800, 1);
-    else if (state === 'idle')    { /* silence */ }
-    else if (state === 'done')    {
-      playTone(523, 150, 1);
-      setTimeout(function () { playTone(659, 150, 1); }, 200);
-      setTimeout(function () { playTone(784, 300, 1); }, 400);
-    }
+    playTone(660, 120, beepCount || 1, 270);
+  }
+
+  function playCompleteSound() {
+    initAudio();
+    playAscendingTone();
   }
 
   // ---- SERVER SYNC ----
   function syncClock() {
-    fetch('/api/time')
+    return fetch('/api/time')
       .then(function (resp) { return resp.json(); })
       .then(function (data) {
         var serverTime = data.timestamp * 1000;
@@ -210,20 +383,19 @@
   }
 
   function loadSchedule() {
-    fetch('/api/schedule?_=' + Date.now())
+    return fetch('/api/schedule?_=' + Date.now())
       .then(function (resp) { return resp.json(); })
       .then(function (data) {
         var parsed = typeof data === 'string' ? JSON.parse(data) : data;
-        schedule = parsed.schedule || [];
+        schedules = parsed.schedules || {};
       })
       .catch(function (e) {
         console.error('Failed to load schedule:', e);
-        schedule = [];
+        schedules = {};
       });
   }
 
-  // ---- TIME HELPERS (ALL IN RAW MILLISECONDS) ----
-
+  // ---- TIME HELPERS ----
   function nowMs() {
     return Date.now() + serverOffsetMs;
   }
@@ -239,12 +411,10 @@
       now.getUTCDate(),
       0, 0, 0, 0
     ));
-    // SUBTRACT the forced TZ offset to convert local schedule times to UTC epoch
     return d.getTime() - (FORCED_TZ_OFFSET_HOURS * 3600000) + (h * 3600000) + (m * 60000);
   }
 
   function getTimeParts(ms) {
-    // ADD the forced offset so that getUTC* returns local time
     var shifted = ms + (FORCED_TZ_OFFSET_HOURS * 3600000);
     var d = new Date(shifted);
     return {
@@ -270,131 +440,338 @@
     return mins + ':' + (secs < 10 ? '0' : '') + secs;
   }
 
+  function formatDuration(msRemaining) {
+    if (msRemaining <= 0) return 'now';
+    var totalMin = Math.ceil(msRemaining / 60000);
+    if (totalMin < 60) return totalMin + ' min';
+    var h = Math.floor(totalMin / 60);
+    var m = totalMin % 60;
+    return h + 'h ' + m + 'm';
+  }
+
   function pad2(n) {
     return n < 10 ? '0' + n : String(n);
   }
 
-  // ---- IDLE VIEW RENDERING ----
-  function renderIdleView(now) {
-    var parts = getTimeParts(now);
-
-    elIdleClock.textContent = pad2(parts.hours) + ':' + pad2(parts.minutes);
-
-    var days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-    var months = ['January','February','March','April','May','June',
-                  'July','August','September','October','November','December'];
-    elIdleDate.textContent = days[parts.dayOfWeek] + ', ' +
-                             parts.date + ' ' +
-                             months[parts.month] + ' ' +
-                             parts.year;
-
-    if (schedule.length > 0) {
-      var html = '';
-      for (var i = 0; i < schedule.length; i++) {
-        var item = schedule[i];
-        html += '<div class="sched-item">';
-        html += '<span>' + item.task + '</span>';
-        html += '<span class="sched-time">' + item.start + '</span>';
-        html += '</div>';
-      }
-      elIdleSchedule.innerHTML = html;
-    } else {
-      elIdleSchedule.innerHTML = '<div>No schedule loaded</div>';
-    }
+  function getDayKey() {
+    var parts = getTimeParts(nowMs());
+    return DAY_KEYS[parts.dayOfWeek];
   }
 
-  // ---- MAIN LOGIC ----
-    function computeState() {
+  // ---- SCHEDULE FILTERING ----
+  function getTodayTasks(personName) {
+    var person = schedules[personName];
+    if (!person || !person.tasks) return [];
+    var dayKey = getDayKey();
+    return person.tasks.filter(function (t) {
+      if (!t.days) return true;
+      return t.days.indexOf(dayKey) !== -1;
+    });
+  }
+
+  function getAllTodayTasks() {
+    var all = [];
+    for (var personName in schedules) {
+      var tasks = getTodayTasks(personName);
+      for (var i = 0; i < tasks.length; i++) {
+        var t = tasks[i];
+        all.push({
+          person: personName,
+          task: t.task,
+          start: t.start,
+          duration_min: t.duration_min,
+          beeps: schedules[personName].beeps || 1,
+          color: schedules[personName].color || '#666',
+          startMs: timeStrToMs(t.start),
+          endMs: timeStrToMs(t.start) + (t.duration_min * 60000)
+        });
+      }
+    }
+    all.sort(function (a, b) { return a.startMs - b.startMs; });
+    return all;
+  }
+
+  // ---- COMPUTE PERSON STATE ----
+  function computePersonState(personName) {
+    var tasks = getTodayTasks(personName);
     var now = nowMs();
-    if (schedule.length === 0) return;
+    var state = 'idle';
+    var activeTask = null;
+    var nextTask = null;
+    var lastEndMs = 0;
 
-    var newState = '';
-    var displayTask = '';
-    var displayCountdown = '';
-    var displayNext = '';
+    for (var i = 0; i < tasks.length; i++) {
+      var t = tasks[i];
+      var startMs = timeStrToMs(t.start);
+      var endMs = startMs + (t.duration_min * 60000);
 
-    var firstStartMs = timeStrToMs(schedule[0].start);
-    var lastItem = schedule[schedule.length - 1];
-    var lastEndMs = timeStrToMs(lastItem.start) + (lastItem.duration_min * 60000);
+      if (endMs > lastEndMs) lastEndMs = endMs;
 
-    // Before first task of the day -> IDLE
-    if (now < firstStartMs) {
-      newState = 'idle';
+      if (now >= startMs && now < endMs) {
+        state = 'active';
+        activeTask = {
+          person: personName,
+          task: t.task,
+          start: t.start,
+          duration_min: t.duration_min,
+          beeps: schedules[personName].beeps || 1,
+          color: schedules[personName].color || '#666',
+          startMs: startMs,
+          endMs: endMs
+        };
+      } else if (now < startMs && !nextTask) {
+        nextTask = {
+          person: personName,
+          task: t.task,
+          start: t.start,
+          startMs: startMs
+        };
+      }
     }
-    // After last task of the day -> DONE
-    else if (now >= lastEndMs) {
-      newState = 'done';
-      displayTask = 'ALL TASKS COMPLETE';
-    }
-    // Somewhere in the middle — find the active task
-    else {
-      for (var i = 0; i < schedule.length; i++) {
-        var item = schedule[i];
-        var startMs = timeStrToMs(item.start);
-        var endMs = startMs + (item.duration_min * 60000);
 
-        // During this task -> ACTIVE
-        if (now >= startMs && now < endMs) {
-          newState = 'active';
-          displayTask = item.task;
-          displayCountdown = formatCountdown(endMs - now);
-          if (i + 1 < schedule.length) {
-            displayNext = 'Next: ' + schedule[i + 1].task + ' at ' + schedule[i + 1].start;
-          } else {
-            displayNext = 'Last task of the day';
-          }
-          break;
-        }
-
-        // In a gap between this task and the next -> IDLE
-        if (now >= endMs && i + 1 < schedule.length) {
-          var nextStartMs = timeStrToMs(schedule[i + 1].start);
-          if (now < nextStartMs) {
-            newState = 'idle';
+    // Check complete state
+    if (!activeTask && completeTimers[personName]) {
+      var elapsed = now - completeTimers[personName];
+      if (elapsed < COMPLETE_DISPLAY_MS) {
+        for (var j = 0; j < tasks.length; j++) {
+          var tj = tasks[j];
+          var tjEnd = timeStrToMs(tj.start) + (tj.duration_min * 60000);
+          if (Math.abs(tjEnd - completeTimers[personName]) < 2000) {
+            state = 'complete';
+            activeTask = {
+              person: personName,
+              task: tj.task,
+              completedAt: completeTimers[personName]
+            };
             break;
           }
         }
+      } else {
+        delete completeTimers[personName];
       }
     }
 
-    // Detect state transition -> trigger audio
-    if (newState !== '' && newState !== currentState) {
-      currentState = newState;
-      playStateSound(newState);
-    }
-
-    // Toggle idle view visibility
-    if (newState === 'idle') {
-      elContainer.style.display = 'none';
-      elIdleView.style.display = 'flex';
-      renderIdleView(now);
-    } else {
-      elContainer.style.display = 'flex';
-      elIdleView.style.display = 'none';
-    }
-
-    // Update DOM
-    elBody.classList.remove('pending', 'active', 'missed', 'idle', 'done');
-    if (newState) elBody.classList.add(newState);
-
-    if (newState === 'missed') {
-      elStateLabel.innerHTML = '<span class="missed-pulse">⚠ MISSED</span>';
-    } else {
-      elStateLabel.textContent = newState.toUpperCase();
-    }
-
-    elTaskName.textContent = displayTask;
-
-    if (displayCountdown) {
-      elCountdown.textContent = displayCountdown;
-      elCountdown.style.display = 'block';
-    } else {
-      elCountdown.style.display = 'none';
-    }
-
-    elNextTask.textContent = displayNext;
+    return {
+      name: personName,
+      state: state,
+      activeTask: activeTask,
+      nextTask: nextTask,
+      lastEndMs: lastEndMs,
+      allDone: (lastEndMs > 0 && !nextTask && state !== 'active' && state !== 'complete')
+    };
   }
-  
+
+  // ---- MAIN COMPUTE ----
+  function computeState() {
+    var now = nowMs();
+    if (Object.keys(schedules).length === 0) return;
+
+    // Update Header
+    var parts = getTimeParts(now);
+    elHeaderClock.textContent = pad2(parts.hours) + ':' + pad2(parts.minutes);
+    elHeaderDate.textContent = parts.date + ' ' + MONTH_NAMES[parts.month] + ' ' + parts.year;
+    elHeaderDay.textContent = DAY_NAMES[parts.dayOfWeek];
+
+    var personNames = Object.keys(schedules);
+    var personStates = {};
+    var activePersons = [];
+    var inactivePersons = [];
+    var anyActive = false;
+    var allDone = true;
+
+    for (var i = 0; i < personNames.length; i++) {
+      var ps = computePersonState(personNames[i]);
+      personStates[personNames[i]] = ps;
+      if (ps.state === 'active' || ps.state === 'complete') {
+        activePersons.push(ps);
+      } else {
+        inactivePersons.push(ps);
+      }
+      if (ps.state === 'active') anyActive = true;
+      if (!ps.allDone) allDone = false;
+    }
+
+    // Detect new completions
+    var allTasks = getAllTodayTasks();
+    for (var k = 0; k < allTasks.length; k++) {
+      var at = allTasks[k];
+      if (now >= at.endMs && now < at.endMs + 2000) {
+        if (!completeTimers[at.person] || completeTimers[at.person] < at.endMs) {
+          completeTimers[at.person] = at.endMs;
+          playCompleteSound();
+        }
+      }
+    }
+
+    // Detect new activations for audio
+    var newStateKey = '';
+    for (var p = 0; p < personNames.length; p++) {
+      var pn = personNames[p];
+      var pst = personStates[pn];
+      newStateKey += pn + ':' + pst.state + ';';
+    }
+
+    if (newStateKey !== prevStateKey) {
+      for (var q = 0; q < personNames.length; q++) {
+        var qn = personNames[q];
+        var prevActive = prevStateKey.indexOf(qn + ':active;') !== -1;
+        var currActive = personStates[qn].state === 'active';
+        if (currActive && !prevActive) {
+          playActivationSound(schedules[qn].beeps || 1);
+        }
+      }
+      prevStateKey = newStateKey;
+    }
+
+    // ---- RENDER ----
+    if (activePersons.length === 0) {
+      if (allDone && allTasks.length > 0) {
+        var lastTaskEnd = 0;
+        for (var z = 0; z < allTasks.length; z++) {
+          if (allTasks[z].endMs > lastTaskEnd) lastTaskEnd = allTasks[z].endMs;
+        }
+        if (now >= lastTaskEnd) {
+          renderDone();
+        } else {
+          renderIdle();
+        }
+      } else {
+        renderIdle();
+      }
+    } else {
+      renderTasks(activePersons, inactivePersons, personStates);
+    }
+  }
+
+  // ---- RENDER: IDLE ----
+  function renderIdle() {
+    elBody.className = '';
+    elIdleView.style.display = 'flex';
+    elDoneView.style.display = 'none';
+    elTasksContainer.style.display = 'none';
+
+    var now = nowMs();
+    var parts = getTimeParts(now);
+    elIdleBigClock.textContent = pad2(parts.hours) + ':' + pad2(parts.minutes);
+    elIdleBigDate.textContent = DAY_NAMES[parts.dayOfWeek] + ', ' + parts.date + ' ' + MONTH_NAMES[parts.month] + ' ' + parts.year;
+
+    var allTasks = getAllTodayTasks();
+    var upcoming = [];
+    for (var i = 0; i < allTasks.length; i++) {
+      if (allTasks[i].startMs > now) {
+        upcoming.push(allTasks[i]);
+      }
+    }
+    upcoming.sort(function (a, b) { return a.startMs - b.startMs; });
+    upcoming = upcoming.slice(0, 4);
+
+    var html = '';
+    for (var j = 0; j < upcoming.length; j++) {
+      var u = upcoming[j];
+      html += '<div class="sched-item">';
+      html += '<span class="sched-time">' + u.start + '</span>';
+      html += '<span class="sched-person">' + u.person + '</span>';
+      html += '<span class="sched-task">' + u.task + '</span>';
+      html += '</div>';
+    }
+    elIdleSchedule.innerHTML = html || '<div>No upcoming tasks</div>';
+  }
+
+  // ---- RENDER: DONE ----
+  function renderDone() {
+    elBody.className = 'bg-Done';
+    elIdleView.style.display = 'none';
+    elDoneView.style.display = 'flex';
+    elTasksContainer.style.display = 'none';
+  }
+
+  // ---- RENDER: TASKS (Active + Inactive) ----
+  function renderTasks(activePersons, inactivePersons, allPersonStates) {
+    elIdleView.style.display = 'none';
+    elDoneView.style.display = 'none';
+    elTasksContainer.style.display = 'flex';
+
+    // Clear rows
+    elActiveRow.innerHTML = '';
+    elInactiveRow.innerHTML = '';
+
+    // Render Active Row
+    if (activePersons.length > 0) {
+      elActiveRow.style.display = 'flex';
+      for (var i = 0; i < activePersons.length; i++) {
+        var ps = activePersons[i];
+        var at = ps.activeTask;
+        var card = document.createElement('div');
+        card.className = 'task-card ' + (ps.state === 'complete' ? 'complete' : 'active');
+        
+        // Set background color
+        if (ps.state !== 'complete') {
+          card.style.backgroundColor = at.color;
+        }
+
+        var personText = ps.name.toUpperCase().replace(/_/g, ' ');
+        
+        if (ps.state === 'complete') {
+          card.innerHTML = 
+            '<div class="card-check">✓</div>' +
+            '<div class="card-person">' + personText + '</div>' +
+            '<div class="card-task">' + at.task + '</div>' +
+            '<div class="card-complete-label">COMPLETE</div>';
+        } else {
+          card.innerHTML = 
+            '<div class="card-person">' + personText + '</div>' +
+            '<div class="card-task">' + at.task + '</div>' +
+            '<div class="card-countdown">' + formatCountdown(at.endMs - nowMs()) + '</div>' +
+            '<div class="card-next">Next: ' + (findNextTask(ps.name, at.endMs) ? findNextTask(ps.name, at.endMs).task : 'Last task') + '</div>';
+        }
+        elActiveRow.appendChild(card);
+      }
+    } else {
+      elActiveRow.style.display = 'none';
+    }
+
+    // Render Inactive Row
+    if (inactivePersons.length > 0) {
+      elInactiveRow.style.display = 'flex';
+      for (var j = 0; j < inactivePersons.length; j++) {
+        var ps = inactivePersons[j];
+        var card = document.createElement('div');
+        card.className = 'task-card inactive';
+        
+        var personText = ps.name.toUpperCase().replace(/_/g, ' ');
+        var barInfo = 'Free';
+        if (ps.nextTask) {
+          var timeUntil = ps.nextTask.startMs - nowMs();
+          if (timeUntil <= UPCOMING_THRESHOLD_MIN * 60000) {
+            barInfo = ps.nextTask.task + ' in ' + formatDuration(timeUntil);
+          } else {
+            barInfo = 'Next: ' + ps.nextTask.task + ' ' + ps.nextTask.start;
+          }
+        } else if (ps.allDone) {
+          barInfo = 'Done for today';
+        }
+
+        card.innerHTML = 
+          '<div class="card-person">' + personText + '</div>' +
+          '<div class="card-task" style="font-size:3vw;">' + barInfo + '</div>';
+        
+        elInactiveRow.appendChild(card);
+      }
+    } else {
+      elInactiveRow.style.display = 'none';
+    }
+  }
+
+  // ---- HELPERS ----
+  function findNextTask(personName, afterMs) {
+    var tasks = getTodayTasks(personName);
+    for (var i = 0; i < tasks.length; i++) {
+      var sMs = timeStrToMs(tasks[i].start);
+      if (sMs > afterMs) return tasks[i];
+    }
+    return null;
+  }
+
   // ---- BOOTSTRAP ----
   async function init() {
     await loadSchedule();
@@ -403,7 +780,7 @@
 
     setInterval(computeState, POLL_INTERVAL_MS);
     setInterval(syncClock, SYNC_INTERVAL_MS);
-    setInterval(loadSchedule, 300000);  // 5 minutes (change to 5000 for testing)
+    setInterval(loadSchedule, 300000);
   }
 
   function enterFullscreen() {

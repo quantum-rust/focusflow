@@ -1,13 +1,36 @@
 {
-  "schedule": [
-    { "task": "WAKE UP",          "start": "06:25", "duration_min": 5  },
-    { "task": "SHOWER",           "start": "06:30", "duration_min": 15 },
-    { "task": "BRUSH TEETH",      "start": "06:50", "duration_min": 5  },
-    { "task": "BREAKFAST + MEDS", "start": "07:00", "duration_min": 20 },
-    { "task": "FREE TIME",        "start": "07:25", "duration_min": 95 },
-    { "task": "DINNER",           "start": "19:00", "duration_min": 30 },
-    { "task": "SHOWER",           "start": "19:35", "duration_min": 15 },
-    { "task": "BRUSH TEETH",      "start": "19:55", "duration_min": 5  },
-    { "task": "BEDTIME",          "start": "20:00", "duration_min": 30 }
-  ]
+  "schedules": {
+    "Family": {
+      "color": "#6d4aff",
+      "beeps": 5,
+      "tasks": [
+        { "task": "DINNER",   "start": "19:00", "duration_min": 30, "days": ["mon","tue","wed","thu","fri","sat","sun"] },
+        { "task": "BEDTIME",  "start": "20:00", "duration_min": 30, "days": ["mon","tue","wed","thu","fri","sat","sun"] }
+      ]
+    },
+    "Sam": {
+      "color": "#00C853",
+      "beeps": 2,
+      "tasks": [
+        { "task": "WAKE UP",          "start": "06:25", "duration_min": 5,  "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "SHOWER",           "start": "06:30", "duration_min": 15, "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "BRUSH TEETH",      "start": "06:50", "duration_min": 5,  "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "BREAKFAST + MEDS", "start": "07:00", "duration_min": 20, "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "SCHOOL BUS",       "start": "07:25", "duration_min": 10, "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "HOMEWORK",         "start": "16:00", "duration_min": 45, "days": ["mon","tue","wed","thu","fri"] },
+        { "task": "SHOWER",           "start": "19:35", "duration_min": 15, "days": ["mon","tue","wed","thu","fri","sat","sun"] },
+        { "task": "BRUSH TEETH",      "start": "19:55", "duration_min": 5,  "days": ["mon","tue","wed","thu","fri","sat","sun"] },
+        { "task": "WAKE UP",          "start": "08:00", "duration_min": 10, "days": ["sat","sun"] },
+        { "task": "BREAKFAST",        "start": "08:15", "duration_min": 30, "days": ["sat","sun"] }
+      ]
+    },
+    "Alex": {
+      "color": "#E91E63",
+      "beeps": 3,
+      "tasks": [
+        { "task": "TAEKWONDO",  "start": "17:00", "duration_min": 60, "days": ["mon","wed"] },
+        { "task": "READING",    "start": "20:00", "duration_min": 30, "days": ["mon","tue","wed","thu","fri"] }
+      ]
+    }
+  }
 }

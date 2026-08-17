@@ -5,7 +5,6 @@ import os
 app = Flask(__name__, static_folder='static', static_url_path='')
 
 SCHEDULE_FILE = 'schedule.json'
-# Set your timezone here
 LOCAL_TZ = timezone(timedelta(hours=8))  # Singapore UTC+8
 
 @app.route('/')
