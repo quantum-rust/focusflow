@@ -16,16 +16,20 @@
     flex-direction: column;
   }
 
-  /* ---- HEADER (Fixed Top) ---- */
+  /* ---- HEADER (Hidden by default) ---- */
   #header {
+    display: none; /* Hidden unless active tasks exist */
     height: 15vh;
     width: 100%;
-    display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     padding: 0 4vw;
     background-color: rgba(0,0,0,0.2);
     z-index: 10;
+  }
+  #header.clock-visible {
+    display: flex;
   }
   #header-clock {
     font-size: 5vw;
@@ -53,9 +57,10 @@
     flex-direction: column;
     padding: 2vh 2vw;
     overflow: hidden;
+    position: relative;
   }
 
-  /* ---- IDLE VIEW (Centered) ---- */
+  /* ---- IDLE VIEW (Full Screen) ---- */
   #idle-view {
     display: none;
     flex-direction: column;
@@ -64,6 +69,9 @@
     height: 100%;
     width: 100%;
     text-align: center;
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 5;
   }
   #idle-big-clock {
     font-size: 12vw;
@@ -116,31 +124,17 @@
     text-align: right;
   }
 
-  /* ---- DONE VIEW ---- */
-  #done-view {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-  }
-  #done-view .done-label {
-    font-size: 8vw;
-    font-weight: 900;
-    letter-spacing: 0.05em;
-  }
-  #done-view .done-sub {
-    font-size: 3vw;
-    opacity: 0.6;
-    margin-top: 2vh;
-  }
-
   /* ---- TASK CARDS (Active & Inactive) ---- */
   #tasks-container {
-    display: none; /* Hidden by default, shown for ACTIVE/COMPLETE */
+    display: none; /* Hidden by default */
     flex: 1;
     flex-direction: column;
     gap: 2vh;
+    position: relative;
+    z-index: 6;
+  }
+  #tasks-container.visible {
+    display: flex;
   }
 
   /* Row of Active Tasks */
@@ -156,7 +150,7 @@
   .inactive-row {
     display: flex;
     flex-direction: row;
-    flex: 0 0 auto; /* Don't grow, just fit content */
+    flex: 0 0 auto;
     gap: 2vw;
     width: 100%;
     opacity: 0.6;
@@ -178,7 +172,6 @@
 
   /* Active Card Styles */
   .task-card.active {
-    /* Background set by JS class */
     color: #fff;
     box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
   }
@@ -195,7 +188,7 @@
     background-color: rgba(255,255,255,0.05);
     color: #ECEFF1;
     border: 1px solid rgba(255,255,255,0.1);
-    flex: 0.5; /* Smaller than active cards */
+    flex: 0.5;
     padding: 1vh;
   }
 
@@ -252,7 +245,7 @@
 </head>
 <body>
 
-<!-- Fixed Header -->
+<!-- Fixed Header (Only visible when active tasks exist) -->
 <div id="header">
   <div id="header-clock">--:--</div>
   <div id="header-date">--/--/----</div>
@@ -262,18 +255,12 @@
 <!-- Main Content -->
 <div id="main-content">
   
-  <!-- Idle View -->
+  <!-- Idle View (Full Screen) -->
   <div id="idle-view">
     <div id="idle-big-clock"></div>
     <div id="idle-big-date"></div>
     <div id="idle-divider"></div>
     <div id="idle-schedule"></div>
-  </div>
-
-  <!-- Done View -->
-  <div id="done-view">
-    <div class="done-label">ALL TASKS COMPLETE</div>
-    <div class="done-sub">Great work, everyone</div>
   </div>
 
   <!-- Tasks Container (Active/Inactive Rows) -->
@@ -309,11 +296,12 @@
 
   // ---- DOM ----
   var elBody = document.body;
+  var elHeader = document.getElementById('header');
   var elHeaderClock = document.getElementById('header-clock');
   var elHeaderDate = document.getElementById('header-date');
   var elHeaderDay = document.getElementById('header-day');
   var elIdleView = document.getElementById('idle-view');
-  var elDoneView = document.getElementById('done-view');
+  // var elDoneView = document.getElementById('done-view');
   var elTasksContainer = document.getElementById('tasks-container');
   var elActiveRow = document.getElementById('active-row');
   var elInactiveRow = document.getElementById('inactive-row');
@@ -492,6 +480,7 @@
   }
 
   // ---- COMPUTE PERSON STATE ----
+   // ---- COMPUTE PERSON STATE ----
   function computePersonState(personName) {
     var tasks = getTodayTasks(personName);
     var now = nowMs();
@@ -557,16 +546,22 @@
       activeTask: activeTask,
       nextTask: nextTask,
       lastEndMs: lastEndMs,
-      allDone: (lastEndMs > 0 && !nextTask && state !== 'active' && state !== 'complete')
+      allDone: (lastEndMs > 0 && now >= lastEndMs && state !== 'active' && state !== 'complete')
     };
   }
 
   // ---- MAIN COMPUTE ----
+    // ---- MAIN COMPUTE ----
   function computeState() {
     var now = nowMs();
-    if (Object.keys(schedules).length === 0) return;
+    
+    // Safety check: if schedules aren't loaded, do nothing
+    if (!schedules || Object.keys(schedules).length === 0) {
+      console.warn('[FocusFlow] Schedules not loaded yet. Skipping state update.');
+      return;
+    }
 
-    // Update Header
+    // Update Header Time
     var parts = getTimeParts(now);
     elHeaderClock.textContent = pad2(parts.hours) + ':' + pad2(parts.minutes);
     elHeaderDate.textContent = parts.date + ' ' + MONTH_NAMES[parts.month] + ' ' + parts.year;
@@ -576,8 +571,6 @@
     var personStates = {};
     var activePersons = [];
     var inactivePersons = [];
-    var anyActive = false;
-    var allDone = true;
 
     for (var i = 0; i < personNames.length; i++) {
       var ps = computePersonState(personNames[i]);
@@ -587,12 +580,32 @@
       } else {
         inactivePersons.push(ps);
       }
-      if (ps.state === 'active') anyActive = true;
-      if (!ps.allDone) allDone = false;
     }
 
-    // Detect new completions
+    // Get all tasks for today
     var allTasks = getAllTodayTasks();
+
+    // Debug Log: Check Time and Tasks
+    console.log('--- FOCUSFLOW STATE CHECK ---');
+    console.log('Current Now (ms):', now);
+    console.log('Current Local Time:', msToTimeStr(now));
+    console.log('Total Tasks Today:', allTasks.length);
+    console.log('Active Persons:', activePersons.length);
+    
+    var globalLastEnd = 0;
+    if (allTasks.length > 0) {
+      for (var z = 0; z < allTasks.length; z++) {
+        if (allTasks[z].endMs > globalLastEnd) globalLastEnd = allTasks[z].endMs;
+      }
+      console.log('Last Task End Time (ms):', globalLastEnd);
+      console.log('Last Task End Time (Local):', msToTimeStr(globalLastEnd));
+      console.log('Is Now >= Last End?', now >= globalLastEnd);
+    } else {
+      console.log('No tasks found for today (Check Day of Week filter!)');
+    }
+    console.log('-----------------------------');
+
+    // Detect new completions
     for (var k = 0; k < allTasks.length; k++) {
       var at = allTasks[k];
       if (now >= at.endMs && now < at.endMs + 2000) {
@@ -624,31 +637,32 @@
     }
 
     // ---- RENDER ----
-    if (activePersons.length === 0) {
-      if (allDone && allTasks.length > 0) {
-        var lastTaskEnd = 0;
-        for (var z = 0; z < allTasks.length; z++) {
-          if (allTasks[z].endMs > lastTaskEnd) lastTaskEnd = allTasks[z].endMs;
-        }
-        if (now >= lastTaskEnd) {
-          renderDone();
-        } else {
-          renderIdle();
-        }
-      } else {
-        renderIdle();
-      }
-    } else {
+    if (activePersons.length > 0) {
       renderTasks(activePersons, inactivePersons, personStates);
+    } else {
+      // No active tasks -> Always go to IDLE
+      // (Whether tasks are upcoming or already finished for the day)
+      renderIdle();
     }
   }
 
-  // ---- RENDER: IDLE ----
+    // ---- RENDER: IDLE ----
   function renderIdle() {
     elBody.className = '';
-    elIdleView.style.display = 'flex';
-    elDoneView.style.display = 'none';
+    
+    // Hide Header
+    elHeader.style.display = 'none';
+    
+    // Hide Tasks Container
     elTasksContainer.style.display = 'none';
+    elTasksContainer.classList.remove('visible');
+    
+    // Hide Done View (if it still exists in DOM)
+    var doneEl = document.getElementById('done-view');
+    if (doneEl) doneEl.style.display = 'none';
+    
+    // Show Idle View
+    elIdleView.style.display = 'flex';
 
     var now = nowMs();
     var parts = getTimeParts(now);
@@ -677,19 +691,24 @@
     elIdleSchedule.innerHTML = html || '<div>No upcoming tasks</div>';
   }
 
-  // ---- RENDER: DONE ----
+  // ---- RENDER: DONE (Removed - falls back to IDLE) ----
   function renderDone() {
-    elBody.className = 'bg-Done';
-    elIdleView.style.display = 'none';
-    elDoneView.style.display = 'flex';
-    elTasksContainer.style.display = 'none';
+    // No longer needed. Just render IDLE.
+    renderIdle();
   }
 
   // ---- RENDER: TASKS (Active + Inactive) ----
   function renderTasks(activePersons, inactivePersons, allPersonStates) {
-    elIdleView.style.display = 'none';
-    elDoneView.style.display = 'none';
+    // Show Header
+    elHeader.style.display = 'flex';
+    
+    // Show Tasks Container
     elTasksContainer.style.display = 'flex';
+    elTasksContainer.classList.add('visible');
+    
+    // Hide Idle and Done Views
+    elIdleView.style.display = 'none';
+    //    elDoneView.style.display = 'none';
 
     // Clear rows
     elActiveRow.innerHTML = '';

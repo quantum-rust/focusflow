@@ -29,5 +29,9 @@ def get_time():
         'timezone': str(LOCAL_TZ)
     })
 
+@app.route('/favicon.ico')
+def favicon():
+    return '', 204
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
