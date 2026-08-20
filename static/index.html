@@ -98,138 +98,214 @@
     opacity: 0.6;
     max-width: 80vw;
   }
-  #idle-schedule .sched-item {
+
+   /* ---- IDLE SCHEDULE LIST (Landscape Optimized) ---- */
+  .sched-list {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 1vh;
     width: 100%;
-    margin: 1vh 0;
+    /* Remove max-width constraints to use full landscape width */
+    max-width: none; 
+    margin: 0 auto;
+    padding: 0 2vw;
+  }
+  
+  .sched-item {
+    display: flex;
+    flex-direction: row;
     align-items: center;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-    padding-bottom: 0.5vh;
+    gap: 3vw; /* Increased gap for landscape breathing room */
+    padding: 1.5vh 2vw;
+    background: rgba(255,255,255,0.05);
+    border-radius: 1vw;
+    white-space: nowrap;
+    overflow: hidden;
+    /* Ensure the item takes full width of container */
+    width: 100%; 
   }
-  #idle-schedule .sched-time {
-    font-weight: 700;
-    width: 10vw;
-    text-align: left;
-  }
-  #idle-schedule .sched-person {
-    font-weight: 700;
-    flex: 1;
-    text-align: left;
-    margin-left: 2vw;
-  }
-  #idle-schedule .sched-task {
-    font-weight: 400;
-    flex: 1;
+  
+  .sched-time {
+    font-size: 2.5vw; /* Larger for landscape */
+    font-weight: 800;
+    color: #6d4aff;
+    flex-shrink: 0;
+    min-width: 6vw; /* Prevent squeezing */
+    font-variant-numeric: tabular-nums;
     text-align: right;
   }
+  
+  .sched-person {
+    font-size: 1.8vw;
+    font-weight: 700;
+    color: #ECEFF1;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.9;
+    min-width: 10vw; /* Prevent squeezing */
+  }
+  
+  .sched-task {
+    font-size: 2vw;
+    font-weight: 600;
+    color: #ECEFF1;
+    flex: 1; /* Take all remaining space */
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0; /* Critical for flexbox truncation */
+  }
 
-  /* ---- TASK CARDS (Active & Inactive) ---- */
+    /* ---- TASKS CONTAINER ---- */
   #tasks-container {
-    display: none; /* Hidden by default */
+    display: none;
     flex: 1;
-    flex-direction: column;
-    gap: 2vh;
-    position: relative;
-    z-index: 6;
+    flex-direction: row;
+    gap: 1vw;
+    width: 100%;
+    padding: 1vh 1vw;
+    overflow: hidden;
   }
   #tasks-container.visible {
     display: flex;
   }
 
-  /* Row of Active Tasks */
-  .active-row {
-    display: flex;
-    flex-direction: row;
+  /* ---- PERSON COLUMN ---- */
+  .person-col {
     flex: 1;
-    gap: 2vw;
-    width: 100%;
-  }
-
-  /* Row of Inactive/Upcoming Tasks */
-  .inactive-row {
     display: flex;
-    flex-direction: row;
-    flex: 0 0 auto;
-    gap: 2vw;
-    width: 100%;
-    opacity: 0.6;
+    flex-direction: column;
+    gap: 1vh;
+    min-width: 0;
+    overflow: hidden;
+  }
+  
+  /* ---- PERSON HEADING ---- */
+  .person-heading {
+    font-size: 1.5vw;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #fff;
+    text-align: center;
+    margin-bottom: 1vh;
+    padding: 0.5vh;
+    background: rgba(0,0,0,0.2);
+    border-radius: 0.5vw 0.5vw 0 0;
+    opacity: 0.9;
   }
 
+  /* Adjust task card spacing */
   .task-card {
-    flex: 1;
+    /* ... existing styles ... */
+    margin-top: 0; /* Remove default margin if any */
+    border-radius: 0.5vw;
+  }
+  
+  /* Ensure active cards stretch to top of column */
+  .task-card.active, .task-card.complete, .task-card.missed {
+    border-top-left-radius: 0.5vw;
+    border-top-right-radius: 0.5vw;
+  }
+  /* ---- TASK CARD ---- */
+  .task-card {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 2vh;
+    padding: 1.5vh;
     border-radius: 1vw;
     transition: all 0.3s ease;
     position: relative;
     overflow: hidden;
   }
-
-  /* Active Card Styles */
   .task-card.active {
+    flex: 3;
     color: #fff;
     box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
   }
-  
-  /* Complete Card Styles */
   .task-card.complete {
+    flex: 3;
     background-color: #FFD700;
     color: #1a1a1a;
     box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
   }
-
-  /* Inactive Card Styles */
-  .task-card.inactive {
+  .task-card.missed {
+    flex: 3;
+    background-color: #d32f2f;
+    color: #fff;
+    box-shadow: 0 0.5vw 1vw rgba(0,0,0,0.3);
+    animation: pulse 1s infinite;
+  }
+  .task-card.upcoming {
+    flex: 1;
     background-color: rgba(255,255,255,0.05);
     color: #ECEFF1;
     border: 1px solid rgba(255,255,255,0.1);
-    flex: 0.5;
-    padding: 1vh;
+    padding: 0.8vh;
+  }
+  .task-card.free {
+    flex: 1;
+    background-color: rgba(255,255,255,0.03);
+    color: #ECEFF1;
+    border: 1px solid rgba(255,255,255,0.05);
+    padding: 0.8vh;
   }
 
-  /* Card Content */
+  @keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+  }
+
+  /* Card Content Font Sizes */
   .card-person {
-    font-size: 2vw;
+    font-size: 1.8vw;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-bottom: 1vh;
+    margin-bottom: 0.5vh;
     opacity: 0.8;
   }
   .card-task {
-    font-size: 4vw;
+    font-size: 3.5vw;
     font-weight: 900;
-    margin-bottom: 1vh;
+    margin-bottom: 0.5vh;
     line-height: 1.1;
   }
   .card-countdown {
-    font-size: 6vw;
+    font-size: 5vw;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    margin-bottom: 1vh;
+    margin-bottom: 0.5vh;
   }
   .card-next {
-    font-size: 1.5vw;
+    font-size: 1.2vw;
     opacity: 0.7;
     margin-top: auto;
   }
   .card-complete-label {
-    font-size: 3vw;
+    font-size: 2.5vw;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-top: 1vh;
+    margin-top: 0.5vh;
   }
   .card-check {
-    font-size: 5vw;
-    margin-bottom: 1vh;
+    font-size: 4vw;
+    margin-bottom: 0.5vh;
   }
+
+  /* Smaller fonts for upcoming cards */
+  .upcoming .card-task { font-size: 2vw; }
+  .upcoming .card-countdown { font-size: 2.5vw; }
+  .upcoming .card-person { font-size: 1.2vw; }
+  .free .card-task { font-size: 1.5vw; opacity: 0.5; }
+
 
   /* Responsive Text Sizing */
   @media (max-width: 768px) {
@@ -281,7 +357,8 @@
   const FORCED_TZ_OFFSET_HOURS = 8;
   const UPCOMING_THRESHOLD_MIN = 30;
   const COMPLETE_DISPLAY_MS = 120000; // 2 minutes
-
+  const FLAG_POLL_INTERVAL_MS = 2000;
+  
   // ---- DAY NAMES ----
   var DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   var DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -293,6 +370,8 @@
   var serverOffsetMs = 0;
   var prevStateKey = '';
   var completeTimers = {};
+  var currentFlags = {};
+  var completedTasksHistory = {}; // { "Person": ["Task1", "Task2"] }
 
   // ---- DOM ----
   var elBody = document.body;
@@ -489,14 +568,47 @@
     var nextTask = null;
     var lastEndMs = 0;
 
+    var personFlags = currentFlags[personName] || [];
     for (var i = 0; i < tasks.length; i++) {
       var t = tasks[i];
+      
+      // Skip tasks marked as 'done' on server
+      var isDone = false;
+      for (var df = 0; df < personFlags.length; df++) {
+        if (personFlags[df].task === t.task && personFlags[df].status === 'done') {
+          isDone = true;
+          break;
+        }
+      }
+      if (isDone) continue;
+      
       var startMs = timeStrToMs(t.start);
+
       var endMs = startMs + (t.duration_min * 60000);
+      // *** NEW CODE: Skip if already completed ***
+      
+      if (completedTasksHistory[personName] && completedTasksHistory[personName].indexOf(t.task) !== -1) {
+        continue; // Skip this task entirely
+      }
+      // *** END NEW CODE ***
 
       if (endMs > lastEndMs) lastEndMs = endMs;
 
       if (now >= startMs && now < endMs) {
+        state = 'active';
+        activeTask = {
+          person: personName,
+          task: t.task,
+          start: t.start,
+          duration_min: t.duration_min,
+          beeps: schedules[personName].beeps || 1,
+          color: schedules[personName].color || '#666',
+          startMs: startMs,
+          endMs: endMs
+        };
+      } else if (now >= endMs && !activeTask) {
+        // Task window has passed but no later task is active yet.
+        // Keep it as activeTask so kiosk renders overtime or parent flag.
         state = 'active';
         activeTask = {
           person: personName,
@@ -550,16 +662,10 @@
     };
   }
 
-  // ---- MAIN COMPUTE ----
-    // ---- MAIN COMPUTE ----
+   // ---- MAIN COMPUTE ----
   function computeState() {
     var now = nowMs();
-    
-    // Safety check: if schedules aren't loaded, do nothing
-    if (!schedules || Object.keys(schedules).length === 0) {
-      console.warn('[FocusFlow] Schedules not loaded yet. Skipping state update.');
-      return;
-    }
+    if (!schedules || Object.keys(schedules).length === 0) return;
 
     // Update Header Time
     var parts = getTimeParts(now);
@@ -572,43 +678,59 @@
     var activePersons = [];
     var inactivePersons = [];
 
+
+
+    // 1. Compute base states from schedule
     for (var i = 0; i < personNames.length; i++) {
       var ps = computePersonState(personNames[i]);
+
+      console.log('[Kiosk]', personNames[i], 'state:', ps.state, '| flags:', personFlags);
       personStates[personNames[i]] = ps;
+      
+      // 2. Check for Parent Flags (Overrides)
+      var personFlags = currentFlags[personNames[i]] || [];
+      if (ps.activeTask) {
+        for (var f = 0; f < personFlags.length; f++) {
+          if (personFlags[f].task === ps.activeTask.task) {
+            if (personFlags[f].status === 'complete') {
+              // Show gold COMPLETE display
+              ps.state = 'complete';
+              if (!completeTimers[personNames[i]]) {
+                completeTimers[personNames[i]] = now;
+                playCompleteSound();
+              }
+            } else if (personFlags[f].status === 'done') {
+              // Task permanently resolved — remove from active queue
+              ps.state = 'idle';
+              ps.activeTask = null;
+            } else if (personFlags[f].status === 'missed') {
+              ps.state = 'missed';
+            }
+            break;
+          }
+        }
+      }
+      
       if (ps.state === 'active' || ps.state === 'complete') {
         activePersons.push(ps);
+      } else if (ps.state === 'missed') {
+        activePersons.push(ps); // Treat missed as active for display
       } else {
         inactivePersons.push(ps);
       }
     }
 
-    // Get all tasks for today
-    var allTasks = getAllTodayTasks();
-
-    // Debug Log: Check Time and Tasks
-    console.log('--- FOCUSFLOW STATE CHECK ---');
-    console.log('Current Now (ms):', now);
-    console.log('Current Local Time:', msToTimeStr(now));
-    console.log('Total Tasks Today:', allTasks.length);
-    console.log('Active Persons:', activePersons.length);
+    // 3. Handle Overtime Logic (No auto-complete)
+    // If a task is active but time has passed, it stays active (overtime)
+    // The render function will handle the visual red timer
     
-    var globalLastEnd = 0;
-    if (allTasks.length > 0) {
-      for (var z = 0; z < allTasks.length; z++) {
-        if (allTasks[z].endMs > globalLastEnd) globalLastEnd = allTasks[z].endMs;
-      }
-      console.log('Last Task End Time (ms):', globalLastEnd);
-      console.log('Last Task End Time (Local):', msToTimeStr(globalLastEnd));
-      console.log('Is Now >= Last End?', now >= globalLastEnd);
-    } else {
-      console.log('No tasks found for today (Check Day of Week filter!)');
-    }
-    console.log('-----------------------------');
-
-    // Detect new completions
+    // Detect new completions (automatic only if NO flag exists)
+    var allTasks = getAllTodayTasks();
     for (var k = 0; k < allTasks.length; k++) {
       var at = allTasks[k];
-      if (now >= at.endMs && now < at.endMs + 2000) {
+      // Only auto-fire complete if no parent flag exists for this task
+      var hasFlag = currentFlags[at.person] && currentFlags[at.person].task === at.task;
+      if (!hasFlag && now >= at.endMs && now < at.endMs + 2000) {
         if (!completeTimers[at.person] || completeTimers[at.person] < at.endMs) {
           completeTimers[at.person] = at.endMs;
           playCompleteSound();
@@ -616,7 +738,7 @@
       }
     }
 
-    // Detect new activations for audio
+    // Audio logic remains same...
     var newStateKey = '';
     for (var p = 0; p < personNames.length; p++) {
       var pn = personNames[p];
@@ -636,14 +758,14 @@
       prevStateKey = newStateKey;
     }
 
-    // ---- RENDER ----
+    // Render
     if (activePersons.length > 0) {
       renderTasks(activePersons, inactivePersons, personStates);
     } else {
-      // No active tasks -> Always go to IDLE
-      // (Whether tasks are upcoming or already finished for the day)
       renderIdle();
     }
+
+    
   }
 
     // ---- RENDER: IDLE ----
@@ -682,13 +804,18 @@
     var html = '';
     for (var j = 0; j < upcoming.length; j++) {
       var u = upcoming[j];
+      // Clean up person name (e.g., "Child_A" -> "Child A")
+      var personDisplay = u.person.replace(/_/g, ' ');
+      
       html += '<div class="sched-item">';
       html += '<span class="sched-time">' + u.start + '</span>';
-      html += '<span class="sched-person">' + u.person + '</span>';
+      html += '<span class="sched-person">' + personDisplay + '</span>';
       html += '<span class="sched-task">' + u.task + '</span>';
       html += '</div>';
     }
-    elIdleSchedule.innerHTML = html || '<div>No upcoming tasks</div>';
+    
+    // Fallback if empty
+    elIdleSchedule.innerHTML = html || '<div style="color:#666; text-align:center; font-size:2vw; margin-top:2vh;">No upcoming tasks</div>';
   }
 
   // ---- RENDER: DONE (Removed - falls back to IDLE) ----
@@ -697,87 +824,142 @@
     renderIdle();
   }
 
-  // ---- RENDER: TASKS (Active + Inactive) ----
-  function renderTasks(activePersons, inactivePersons, allPersonStates) {
+    function renderTasks(activePersons, inactivePersons, allPersonStates) {
     // Show Header
     elHeader.style.display = 'flex';
-    
     // Show Tasks Container
     elTasksContainer.style.display = 'flex';
     elTasksContainer.classList.add('visible');
-    
-    // Hide Idle and Done Views
+    // Hide Idle/Done Views
     elIdleView.style.display = 'none';
-    //    elDoneView.style.display = 'none';
+    var doneEl = document.getElementById('done-view');
+    if (doneEl) doneEl.style.display = 'none';
 
-    // Clear rows
-    elActiveRow.innerHTML = '';
-    elInactiveRow.innerHTML = '';
+    // Clear container
+    elTasksContainer.innerHTML = '';
 
-    // Render Active Row
-    if (activePersons.length > 0) {
-      elActiveRow.style.display = 'flex';
-      for (var i = 0; i < activePersons.length; i++) {
-        var ps = activePersons[i];
-        var at = ps.activeTask;
-        var card = document.createElement('div');
-        card.className = 'task-card ' + (ps.state === 'complete' ? 'complete' : 'active');
-        
-        // Set background color
-        if (ps.state !== 'complete') {
-          card.style.backgroundColor = at.color;
+    var now = nowMs();
+    var VISIBILITY_WINDOW_MS = 90 * 60 * 1000; // 90 minutes
+
+    // Gather ALL persons and their states
+    var personNames = Object.keys(schedules);
+    var columnsToRender = [];
+
+    for (var i = 0; i < personNames.length; i++) {
+      var pn = personNames[i];
+      var ps = allPersonStates[pn];
+
+      // Determine visibility
+      var isVisible = false;
+      if (ps.state === 'active' || ps.state === 'complete' || ps.state === 'missed') {
+        isVisible = true;
+      } else if (ps.nextTask) {
+        var timeUntil = ps.nextTask.startMs - now;
+        if (timeUntil <= VISIBILITY_WINDOW_MS) {
+          isVisible = true;
         }
-
-        var personText = ps.name.toUpperCase().replace(/_/g, ' ');
-        
-        if (ps.state === 'complete') {
-          card.innerHTML = 
-            '<div class="card-check">✓</div>' +
-            '<div class="card-person">' + personText + '</div>' +
-            '<div class="card-task">' + at.task + '</div>' +
-            '<div class="card-complete-label">COMPLETE</div>';
-        } else {
-          card.innerHTML = 
-            '<div class="card-person">' + personText + '</div>' +
-            '<div class="card-task">' + at.task + '</div>' +
-            '<div class="card-countdown">' + formatCountdown(at.endMs - nowMs()) + '</div>' +
-            '<div class="card-next">Next: ' + (findNextTask(ps.name, at.endMs) ? findNextTask(ps.name, at.endMs).task : 'Last task') + '</div>';
-        }
-        elActiveRow.appendChild(card);
       }
-    } else {
-      elActiveRow.style.display = 'none';
+
+      if (isVisible) {
+        columnsToRender.push(ps);
+      }
     }
 
-    // Render Inactive Row
-    if (inactivePersons.length > 0) {
-      elInactiveRow.style.display = 'flex';
-      for (var j = 0; j < inactivePersons.length; j++) {
-        var ps = inactivePersons[j];
-        var card = document.createElement('div');
-        card.className = 'task-card inactive';
-        
-        var personText = ps.name.toUpperCase().replace(/_/g, ' ');
-        var barInfo = 'Free';
-        if (ps.nextTask) {
-          var timeUntil = ps.nextTask.startMs - nowMs();
-          if (timeUntil <= UPCOMING_THRESHOLD_MIN * 60000) {
-            barInfo = ps.nextTask.task + ' in ' + formatDuration(timeUntil);
-          } else {
-            barInfo = 'Next: ' + ps.nextTask.task + ' ' + ps.nextTask.start;
-          }
-        } else if (ps.allDone) {
-          barInfo = 'Done for today';
-        }
+    // If no columns, fallback to idle
+    if (columnsToRender.length === 0) {
+      elHeader.style.display = 'none';
+      elTasksContainer.style.display = 'none';
+      elTasksContainer.classList.remove('visible');
+      elIdleView.style.display = 'flex';
+      return;
+    }
 
-        card.innerHTML = 
-          '<div class="card-person">' + personText + '</div>' +
-          '<div class="card-task" style="font-size:3vw;">' + barInfo + '</div>';
-        
-        elInactiveRow.appendChild(card);
+    // Render Columns
+    for (var c = 0; c < columnsToRender.length; c++) {
+      var ps = columnsToRender[c];
+      var col = document.createElement('div');
+      col.className = 'person-col';
+
+      var personText = ps.name.toUpperCase().replace(/_/g, ' ');
+
+      // --- 1. PERSON HEADING ---
+      var heading = document.createElement('div');
+      heading.className = 'person-heading';
+      heading.textContent = personText;
+      col.appendChild(heading);
+
+      // --- 2. MAIN CARD (Active/Complete/Missed) ---
+      if (ps.activeTask) {
+        var at = ps.activeTask;
+        var mainCard = document.createElement('div');
+        mainCard.className = 'task-card ' + (ps.state === 'complete' ? 'complete' : (ps.state === 'missed' ? 'missed' : 'active'));
+
+        if (ps.state === 'complete') {
+          mainCard.innerHTML =
+            '<div class="card-check">✓</div>' +
+            '<div class="card-task">' + at.task + '</div>' +
+            '<div class="card-complete-label">COMPLETE</div>';
+        } else if (ps.state === 'missed') {
+          mainCard.innerHTML =
+            '<div class="card-check">✕</div>' +
+            '<div class="card-task">' + at.task + '</div>' +
+            '<div class="card-complete-label">MISSED</div>';
+        } else {
+          // Active or Overtime
+          mainCard.style.backgroundColor = at.color;
+          var countdownText = formatCountdown(at.endMs - now);
+          var isOvertime = (now > at.endMs);
+
+          if (isOvertime) countdownText = '0:00';
+
+          mainCard.innerHTML =
+            '<div class="card-task">' + at.task + '</div>' +
+            '<div class="card-countdown"' + (isOvertime ? ' style="color:#ff5252"' : '') + '>' + countdownText + '</div>' +
+            '<div class="card-next">' + (isOvertime ? 'Waiting for parent' : '') + '</div>';
+        }
+        col.appendChild(mainCard);
       }
-    } else {
-      elInactiveRow.style.display = 'none';
+
+      // --- 3. UPCOMING TASKS (Next 2) ---
+      var upcomingTasks = getTodayTasks(ps.name);
+      var upcomingShown = 0;
+      var afterMs = ps.activeTask ? ps.activeTask.endMs : now;
+
+      for (var u = 0; u < upcomingTasks.length && upcomingShown < 2; u++) {
+        var ut = upcomingTasks[u];
+        var utStartMs = timeStrToMs(ut.start);
+
+        if (utStartMs > afterMs) {
+          var upCard = document.createElement('div');
+          upCard.className = 'task-card upcoming';
+
+          var timeUntil = utStartMs - now;
+          var timeLabel = formatDuration(timeUntil);
+
+          upCard.innerHTML =
+            '<div class="card-task">' + ut.task + '</div>' +
+            '<div class="card-countdown">' + ut.start + '</div>' +
+            '<div class="card-next">in ' + timeLabel + '</div>';
+
+          col.appendChild(upCard);
+          upcomingShown++;
+        }
+      }
+
+      // Filler if no upcoming tasks
+      if (upcomingShown === 0 && !ps.activeTask) {
+        var freeCard = document.createElement('div');
+        freeCard.className = 'task-card free';
+        freeCard.innerHTML = '<div class="card-task">No upcoming tasks</div>';
+        col.appendChild(freeCard);
+      } else if (upcomingShown === 0 && ps.activeTask) {
+        var lastCard = document.createElement('div');
+        lastCard.className = 'task-card free';
+        lastCard.innerHTML = '<div class="card-task">Last task</div>';
+        col.appendChild(lastCard);
+      }
+
+      elTasksContainer.appendChild(col);
     }
   }
 
@@ -795,8 +977,16 @@
   async function init() {
     await loadSchedule();
     await syncClock();
-    computeState();
+    
+    // Poll for parent flags
+     setInterval(async function() {
+      try {
+        var res = await fetch('/api/flags?_=' + Date.now());
+        currentFlags = await res.json();
+      } catch(e) { console.warn('Flag poll failed', e); }
+    }, FLAG_POLL_INTERVAL_MS);
 
+    computeState();
     setInterval(computeState, POLL_INTERVAL_MS);
     setInterval(syncClock, SYNC_INTERVAL_MS);
     setInterval(loadSchedule, 300000);
