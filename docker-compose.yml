@@ -1,0 +1,30 @@
+version: "3.8"
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: focusflow-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  focusflow:
+    build: .
+    container_name: focusflow-server
+    restart: unless-stopped
+    depends_on:
+      - redis
+    ports:
+      - "8080:8080"
+    environment:
+      - FLASK_DEBUG=0
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    volumes:
+      - ./schedule.json:/app/schedule.json
+      - ./static:/app/static
+
+volumes:
+  redis-data:

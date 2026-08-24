@@ -1,0 +1,11 @@
+# FocusFlow Server Requirements
+# Generated for v0.7.0-dev
+
+# Web Framework
+flask>=2.3.0,<4.0.0
+
+# Redis Client
+redis>=4.5.0,<6.0.0
+
+# Optional: Production WSGI server (uncomment if deploying with gunicorn)
+# gunicorn>=21.0.0
