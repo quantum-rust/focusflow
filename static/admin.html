@@ -6,14 +6,10 @@
 <title>FocusFlow Admin</title>
 <style>
   :root { --primary: #6d4aff; --bg: #f5f5f5; --card-bg: #ffffff; --text: #333; --danger: #d32f2f; --success: #388e3c; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; }
   h1 { font-size: 1.5rem; margin-bottom: 1rem; color: var(--primary); }
-  
-  /* Sections */
-  .section { margin-bottom: 2rem; background: var(--card-bg); padding: 1rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+  .section { margin-bottom: 2rem; background: var(--card-bg); padding: 1rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); }
   .section-title { font-weight: 700; margin-bottom: 0.5rem; font-size: 1.1rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.25rem; }
-
-  /* Task List */
   .task-list { list-style: none; padding: 0; margin: 0; }
   .task-item { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid #eee; }
   .task-item:last-child { border-bottom: none; }
@@ -26,8 +22,7 @@
   .status-idle { background: #f5f5f5; color: #666; }
   .status-missed { background: #ffebee; color: #c62828; }
   .status-complete { background: #fff9c4; color: #f57f17; }
-
-  /* Buttons */
+  .status-done { background: #e8f5e9; color: #2e7d32; }
   .btn-group { display: flex; gap: 0.5rem; }
   .btn { border: none; padding: 0.5rem 1rem; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 0.9rem; flex: 1; }
   .btn-success { background: var(--success); color: white; }
@@ -35,34 +30,24 @@
   .btn-clear { background: #757575; color: white; }
   .btn-primary { background: var(--primary); color: white; width: 100%; margin-top: 1rem; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  /* Schedule Editor */
   .editor-form { display: grid; gap: 0.5rem; }
   .form-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
   input, select { padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
-
-  /* Loading */
   #loading { text-align: center; color: #666; padding: 2rem; }
 </style>
 </head>
 <body>
-
 <h1>FocusFlow Admin</h1>
-
 <div id="loading">Loading tasks...</div>
-
 <div id="admin-panel" style="display:none;">
-  <!-- Active Tasks Section -->
   <div class="section">
     <div class="section-title">Active Tasks & Actions</div>
     <ul class="task-list" id="active-tasks"></ul>
   </div>
-
-  <!-- Schedule Editor Section -->
   <div class="section">
     <div class="section-title">Add Task</div>
     <form id="task-form" class="editor-form">
-      <input type="text" id="edit-person" placeholder="Person (e.g., Child_A)" required>
+      <input type="text" id="edit-person" placeholder="Person (e.g., Sam)" required>
       <input type="text" id="edit-task" placeholder="Task Name" required>
       <div class="form-row">
         <input type="time" id="edit-start" required>
@@ -77,252 +62,148 @@
     </form>
   </div>
 </div>
-
 <script>
-const API_BASE = '';
-const FORCED_TZ_OFFSET_HOURS = 8;
-let currentSchedule = null;
-let serverOffsetMs = 0;
-
-var DAY_KEYS = ['sun','mon','tue','wed','thu','fri','sat'];
-
-// --- TIME HELPERS (Mirrors kiosk logic exactly) ---
-function nowMs() {
-  return Date.now() + serverOffsetMs;
-}
-
-function timeStrToMs(timeStr) {
-  var parts = timeStr.split(':');
-  var h = parseInt(parts[0], 10);
-  var m = parseInt(parts[1], 10);
-  var now = new Date(nowMs());
-  var d = new Date(Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-    0, 0, 0, 0
-  ));
-  return d.getTime() - (FORCED_TZ_OFFSET_HOURS * 3600000) + (h * 3600000) + (m * 60000);
-}
-
-function getTimeParts(ms) {
-  var shifted = ms + (FORCED_TZ_OFFSET_HOURS * 3600000);
-  var d = new Date(shifted);
-  return {
-    hours: d.getUTCHours(),
-    minutes: d.getUTCMinutes(),
-    dayOfWeek: d.getUTCDay(),
-    date: d.getUTCDate(),
-    month: d.getUTCMonth(),
-    year: d.getUTCFullYear()
-  };
-}
-
-function getDayKey() {
-  var parts = getTimeParts(nowMs());
-  return DAY_KEYS[parts.dayOfWeek];
-}
-
-function pad2(n) {
-  return n < 10 ? '0' + n : String(n);
-}
-
-function formatDuration(msRemaining) {
-  if (msRemaining <= 0) return 'now';
-  var totalMin = Math.ceil(msRemaining / 60000);
-  if (totalMin < 60) return totalMin + ' min';
-  var h = Math.floor(totalMin / 60);
-  var m = totalMin % 60;
-  return h + 'h ' + m + 'm';
-}
-
-// --- DATA LOADING ---
-async function loadState() {
-  try {
-    // 1. Sync time
-    const timeRes = await fetch(`${API_BASE}/api/time?_=${Date.now()}`);
-    const timeData = await timeRes.json();
-    serverOffsetMs = (timeData.timestamp * 1000) - Date.now();
-
-    // 2. Load schedule + flags
-    const [schedRes, flagsRes] = await Promise.all([
-      fetch(`${API_BASE}/api/schedule?_=${Date.now()}`),
-      fetch(`${API_BASE}/api/flags?_=${Date.now()}`)
-    ]);
-
-    let rawSched = await schedRes.json();
-    currentSchedule = typeof rawSched === 'string' ? JSON.parse(rawSched) : rawSched;
-    const flags = await flagsRes.json();
-
-    renderTasks(currentSchedule, flags);
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('admin-panel').style.display = 'block';
-  } catch (e) {
-    console.error("Load failed", e);
-    document.getElementById('loading').textContent = "Error loading data. Check connection.";
-  }
-}
-
-// --- RENDER ---
-function renderTasks(schedule, flags) {
-  const list = document.getElementById('active-tasks');
-  list.innerHTML = '';
-
-  const now = nowMs();
-  const dayKey = getDayKey();
-
-  let allTasks = [];
-
-  const schedules = schedule.schedules || {};
+(function () {
+  'use strict';
+  const POLL_INTERVAL_MS = 5000;
+  const DAY_TYPE_MAP = { all: ['sun','mon','tue','wed','thu','fri','sat'], weekday: ['mon','tue','wed','thu','fri'], weekend: ['sat','sun'] };
   
-  Object.keys(schedules).forEach(person => {
-    const personData = schedules[person];
-    const personFlags = flags[person] || [];
+  const elLoading = document.getElementById('loading');
+  const elAdminPanel = document.getElementById('admin-panel');
+  const elActiveTasks = document.getElementById('active-tasks');
+  const elTaskForm = document.getElementById('task-form');
+  const elEditPerson = document.getElementById('edit-person');
+  const elEditTask = document.getElementById('edit-task');
+  const elEditStart = document.getElementById('edit-start');
+  const elEditDuration = document.getElementById('edit-duration');
+  const elEditDays = document.getElementById('edit-days');
 
-    (personData.tasks || []).forEach(t => {
-      // Day filter
-      if (t.days && t.days.length > 0) {
-        if (t.days.indexOf(dayKey) === -1) {
-          return;
-        }
+  async function loadState() {
+    try {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      renderTasks(data);
+      elLoading.style.display = 'none';
+      elAdminPanel.style.display = 'block';
+    } catch (e) {
+      elLoading.textContent = 'Error loading data.';
+    }
+  }
+
+  function renderTasks(data) {
+    elActiveTasks.innerHTML = '';
+    const now = Date.now();
+    let allTasks = [];
+    
+    data.forEach(p => {
+      if (p.active_task) {
+        allTasks.push({
+          person: p.person,
+          task: p.active_task.task,
+          start: p.active_task.start,
+          duration: p.active_task.duration_min,
+          status: p.state,
+          start_ms: p.active_task.start_ms,
+          end_ms: p.active_task.end_ms
+        });
       }
-
-      const startMs = timeStrToMs(t.start);
-      const endMs = startMs + (t.duration_min * 60000);
-
-      let status = 'idle';
-      if (now >= startMs && now < endMs) {
-        status = 'active';
-      } else if (now >= endMs) {
-        status = 'overtime';
-      }
-
-      // Check flags (supports multiple flags per person)
-      for (let f = 0; f < personFlags.length; f++) {
-        if (personFlags[f].task === t.task) {
-          if (now >= startMs) {
-            status = personFlags[f].status; // 'complete', 'missed', or 'done'
-          }
-          break;
-        }
-      }
-
-      allTasks.push({
-        person,
-        task: t.task,
-        start: t.start,
-        duration: t.duration_min,
-        startMs,
-        endMs,
-        status
+      p.upcoming.forEach(u => {
+        allTasks.push({
+          person: p.person,
+          task: u.task,
+          start: u.start,
+          duration: 0, // Unknown duration for upcoming
+          status: 'idle',
+          start_ms: u.start_ms,
+          end_ms: 0
+        });
       });
     });
-  });
 
-  allTasks.sort((a, b) => a.startMs - b.startMs);
+    allTasks.sort((a,b) => a.start_ms - b.start_ms);
 
-  if (allTasks.length === 0) {
-    list.innerHTML = '<li style="padding:1rem; color:#666; text-align:center;">No tasks scheduled for today (' + dayKey + ').</li>';
-    return;
-  }
-
-  allTasks.forEach(t => {
-    const li = document.createElement('li');
-    li.className = 'task-item';
-
-    let statusHtml = `<span class="task-status status-${t.status}">${t.status.toUpperCase()}</span>`;
-    let actionsHtml = '';
-
-    if (t.status === 'active' || t.status === 'overtime') {
-      actionsHtml = `
-        <div class="btn-group">
-          <button class="btn btn-success" onclick="resolveTask('${t.person}', '${t.task}', 'complete')">Complete</button>
-          <button class="btn btn-danger" onclick="resolveTask('${t.person}', '${t.task}', 'missed')">Missed</button>
-        </div>
-      `;
-    } else if (t.status === 'missed') {
-      actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Clear Missed</button>`;
-    } else if (t.status === 'complete') {
-      actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Undo</button>`;
-    } else if (t.status === 'done') {
-      actionsHtml = `<span style="color:green; font-size:0.8rem;">RESOLVED</span>`;
-    } else {
-      actionsHtml = `<span style="color:#999; font-size:0.8rem;">Upcoming</span>`;
+    if (allTasks.length === 0) {
+      elActiveTasks.innerHTML = '<li style="padding:1rem; color:#666;">No tasks scheduled.</li>';
+      return;
     }
 
-    li.innerHTML = `
-      <div class="task-info">
-        <div class="task-name">${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}</div>
-        <div class="task-meta">${t.start} (${t.duration}m) ${statusHtml}</div>
-      </div>
-      <div>${actionsHtml}</div>
-    `;
-    list.appendChild(li);
-  });
-}
+    allTasks.forEach(t => {
+      const li = document.createElement('li');
+      li.className = 'task-item';
+      let statusHtml = `<span class="task-status status-${t.status}">${t.status.toUpperCase()}</span>`;
+      let actionsHtml = '';
 
-// --- ACTIONS ---
-async function resolveTask(person, task, action) {
-  if (!confirm(`Mark ${task} as ${action}?`)) return;
-  try {
-    await fetch(`${API_BASE}/api/task/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ person, task, action })
+      if (t.status === 'active' || t.status === 'overtime') {
+        actionsHtml = '<div class="btn-group">'
+          + `<button class="btn btn-success" onclick="resolveTask('${t.person}', '${t.task}', 'complete')">Complete</button>`
+          + `<button class="btn btn-danger" onclick="resolveTask('${t.person}', '${t.task}', 'missed')">Missed</button>`
+          + '</div>';
+      } else if (t.status === 'missed') {
+        actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Clear Missed</button>`;
+      } else if (t.status === 'complete') {
+        actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Undo</button>`;
+      } else if (t.status === 'done') {
+        actionsHtml = '<span style="color:green; font-size:0.8rem;">RESOLVED</span>';
+      } else {
+        actionsHtml = '<span style="color:#999; font-size:0.8rem;">Upcoming</span>';
+      }
+
+      li.innerHTML = '<div class="task-info">'
+        + `<div class="task-name">${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}</div>`
+        + `<div class="task-meta">${t.start} (${t.duration}m) ${statusHtml}</div>`
+        + '</div>'
+        + `<div>${actionsHtml}</div>`;
+      elActiveTasks.appendChild(li);
     });
-    loadState();
-  } catch (e) { alert('Error resolving task'); }
-}
-
-async function clearFlag(person, task) {
-  try {
-    await fetch(`${API_BASE}/api/task/clear`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ person, task })
-    });
-    loadState();
-  } catch (e) { alert('Error clearing flag'); }
-}
-
-// --- FORM ---
-document.getElementById('task-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const person = document.getElementById('edit-person').value.trim();
-  const task = document.getElementById('edit-task').value.trim();
-  const start = document.getElementById('edit-start').value;
-  const duration = parseInt(document.getElementById('edit-duration').value);
-  const daysType = document.getElementById('edit-days').value;
-
-  let days = [];
-  if (daysType === 'all') days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-  else if (daysType === 'weekday') days = ['mon', 'tue', 'wed', 'thu', 'fri'];
-  else days = ['sat', 'sun'];
-
-  if (!currentSchedule) return;
-  if (!currentSchedule.schedules[person]) {
-    currentSchedule.schedules[person] = { color: '#6d4aff', beeps: 1, tasks: [] };
   }
 
-  currentSchedule.schedules[person].tasks.push({
-    task, start, duration_min: duration, days
+  window.resolveTask = async function(person, task, action) {
+    if (!confirm(`Mark ${task} as ${action}?`)) return;
+    await fetch('/api/task/resolve', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({person, task, action})
+    });
+    loadState();
+  };
+
+  window.clearFlag = async function(person, task) {
+    await fetch('/api/task/clear', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({person, task})
+    });
+    loadState();
+  };
+
+  elTaskForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const person = elEditPerson.value.trim();
+    const task = elEditTask.value.trim();
+    const start = elEditStart.value;
+    const duration = parseInt(elEditDuration.value, 10);
+    const daysType = elEditDays.value;
+    const days = DAY_TYPE_MAP[daysType] || DAY_TYPE_MAP.all;
+
+    // Fetch current schedule to append
+    const schedRes = await fetch('/api/schedule');
+    const sched = await schedRes.json();
+    if (!sched.schedules[person]) sched.schedules[person] = {color:'#6d4aff', beeps:1, tasks:[]};
+    sched.schedules[person].tasks.push({task, start, duration_min: duration, days});
+
+    await fetch('/api/schedule', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(sched)
+    });
+    alert('Saved!');
+    elTaskForm.reset();
+    loadState();
   });
 
-  try {
-    await fetch(`${API_BASE}/api/schedule`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(currentSchedule)
-    });
-    alert('Task saved!');
-    document.getElementById('task-form').reset();
-    loadState();
-  } catch (e) { alert('Error saving schedule'); }
-});
-
-// --- INIT ---
-loadState();
-setInterval(loadState, 5000);
+  loadState();
+  setInterval(loadState, POLL_INTERVAL_MS);
+})();
 </script>
 </body>
 </html>
