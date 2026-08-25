@@ -4,6 +4,10 @@
  * Polls the server for pre-computed schedule state and renders either an
  * idle clock view or a task board with active and upcoming tasks.
  *
+ * Supports per-person media files for activation and completion sounds,
+ * with automatic fallback to beep-based synthesis if no media file is
+ * declared or playback fails.
+ *
  * Dependencies: None (vanilla ES6+, uses Web Audio API).
  * Target: Kiosk displays / wall-mounted screens.
  */
@@ -50,8 +54,8 @@
   let fetchFailures = 0;
 
   // --- AUDIO ---------------------------------------------------------------
-
-  /** Lazily-initialised AudioContext for alert tones. */
+  //
+  /** Lazily-initialised AudioContext for synth beep tones. */
   let audioCtx = null;
 
   /**
@@ -76,9 +80,9 @@
   /**
    * Play a sequence of sine-wave tones.
    *
-   * @param {number} freq      - Frequency in Hz.
+   * @param {number} freq       - Frequency in Hz.
    * @param {number} durationMs - Duration of each tone in milliseconds.
-   * @param {number} [count=1] - Number of tones to play.
+   * @param {number} [count=1]  - Number of tones to play.
    * @param {number} [spacingMs] - Gap between tones (defaults to duration + 150ms).
    */
   function playTone(freq, durationMs, count = 1, spacingMs = null) {
@@ -101,23 +105,70 @@
   }
 
   /**
+   * Play the default beep fallback for activation sounds.
+   *
+   * @param {number} [beepCount=1] - Number of beeps to play.
+   */
+  function playBeeps(beepCount = 1) {
+    playTone(660, 120, beepCount, 270);
+  }
+
+  /**
    * Play an ascending three-note completion chime (C-E-G).
    */
-  function playCompleteSound() {
-    initAudio();
+  function playAscendingTone() {
     playTone(523, 150, 1);
     setTimeout(() => playTone(659, 150, 1), 200);
     setTimeout(() => playTone(784, 300, 1), 400);
   }
 
   /**
-   * Play a repeating activation beep.
+   * Attempt to play a media file, falling back to a synth-based function
+   * if the file is missing, the path is null, or playback fails.
    *
-   * @param {number} [beepCount=1] - Number of beeps to play.
+   * @param {string|null} soundPath  - Relative path to media file, or null.
+   * @param {Function}   fallbackFn - Function to call if media playback fails.
    */
-  function playActivationSound(beepCount = 1) {
+  function playSoundWithFallback(soundPath, fallbackFn) {
+    if (soundPath) {
+      const audio = new Audio(soundPath);
+      audio.play().catch(err => {
+        console.warn(
+          `Media playback failed (${soundPath}), using fallback.`,
+          err,
+        );
+        fallbackFn();
+      });
+    } else {
+      fallbackFn();
+    }
+  }
+
+  /**
+   * Play the activation sound for a person.
+   *
+   * Tries a per-person media file first. If none is declared or
+   * playback fails, falls back to the configured number of beeps.
+   *
+   * @param {string|null} soundPath - Relative path to media file, or null.
+   * @param {number} [beepCount=1]  - Number of beeps for fallback.
+   */
+  function playActivationSound(soundPath, beepCount = 1) {
     initAudio();
-    playTone(660, 120, beepCount, 270);
+    playSoundWithFallback(soundPath, () => playBeeps(beepCount));
+  }
+
+  /**
+   * Play the completion sound for a person.
+   *
+   * Tries a per-person media file first. If none is declared or
+   * playback fails, falls back to the ascending three-note chime.
+   *
+   * @param {string|null} soundPath - Relative path to media file, or null.
+   */
+  function playCompleteSound(soundPath) {
+    initAudio();
+    playSoundWithFallback(soundPath, playAscendingTone);
   }
 
   // --- TIME SYNC -----------------------------------------------------------
@@ -407,10 +458,10 @@
         data.forEach(p => {
           const prev = prevStates[p.person];
           if (p.state === 'active' && prev !== 'active') {
-            playActivationSound(p.beeps);
+            playActivationSound(p.sound, p.beeps);
           }
           if (p.state === 'complete' && prev !== 'complete') {
-            playCompleteSound();
+            playCompleteSound(p.complete_sound);
           }
           prevStates[p.person] = p.state;
         });
