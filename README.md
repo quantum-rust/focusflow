@@ -4,7 +4,7 @@ A non-interactive, kiosk-mode task display system designed to externalize routin
 
 ## Architecture
 
-- **Server**: Python Flask server with Redis persistence, running on a Single Board Computer (SBC)
+- **Server**: Modular Python Flask server with Redis persistence, running on a Single Board Computer (SBC)
 - **Redis**: Containerised Redis instance (Alpine-based) for state storage
 - **Kiosk Display**: Static HTML/CSS/JS page served to an Android tablet (LineageOS) in kiosk mode
 - **Admin Page**: Mobile-first web interface for parents to confirm task completion, flag missed tasks, and edit schedules
@@ -14,20 +14,23 @@ A non-interactive, kiosk-mode task display system designed to externalize routin
 ## File Structure
 
 focusflow/
-├── server.py              # Flask server with API endpoints
-├── schedule.json          # Family schedule configuration
-├── requirements.txt       # Python dependencies
-├── docker-compose.yml     # Orchestration for Redis + Server
-├── Dockerfile             # Container definition for the server
+├── app.py                  # Flask app, routes, entry point
+├── config.py               # Environment variables, constants, regex, logging
+├── validation.py           # Schedule and input validation
+├── state.py                # Schedule cache, time helpers, state computation, Redis ops
+├── schedule.json           # Family schedule configuration
+├── requirements.txt        # Python dependencies
+├── docker-compose.yml      # Orchestration for Redis + Server
+├── Dockerfile              # Container definition for the server
 └── static/
-    ├── index.html         # Kiosk display (tablet)
-    ├── admin.html         # Admin interface (phone)
+    ├── index.html          # Kiosk display (tablet)
+    ├── admin.html          # Admin interface (phone)
     ├── css/
-    │   ├── kiosk.css      # Kiosk stylesheet
-    │   └── admin.css      # Admin stylesheet
+    │   ├── kiosk.css       # Kiosk stylesheet
+    │   └── admin.css       # Admin stylesheet
     └── js/
-        ├── kiosk.js        # Kiosk client logic
-        └── admin.js        # Admin client logic
+        ├── kiosk.js        # Kiosk client logic (audio, time sync, rendering)
+        └── admin.js        # Admin client logic (form handling, API calls)
 
 ## Setup
 
@@ -52,7 +55,7 @@ Alternatively, use the provided docker-compose.yml (recommended).
 ### 3. Server
 
 pip install -r requirements.txt
-python server.py
+python app.py
 
 Server runs on 0.0.0.0:8080. Set FLASK_DEBUG=1 to enable Flask's debug mode for development.
 
@@ -76,6 +79,8 @@ Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshe
     "Family": {
       "color": "#6d4aff",
       "beeps": 5,
+      "sound": "sounds/family_alert.mp3",
+      "complete_sound": "sounds/celebrate.mp3",
       "tasks": [
         {
           "task": "WAKE UP",
@@ -94,6 +99,8 @@ Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshe
 |-------|------|-------------|
 | color | string | Hex colour (#RRGGBB) for the person's task cards on the kiosk |
 | beeps | integer | Number of audio beeps played when a task becomes active (identifies person audibly) |
+| sound | string (optional) | Relative path to a media file (.mp3/.wav/.ogg) played on activation. Falls back to beeps if missing. |
+| complete_sound | string (optional) | Relative path to a media file played on completion. Falls back to ascending chime if missing. |
 | tasks[].task | string | Task name displayed on the card |
 | tasks[].start | string | Start time in 24-hour format (HH:MM) |
 | tasks[].duration_min | integer | Duration in minutes (must be positive) |
@@ -110,9 +117,9 @@ Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshe
 | **IDLE** | — | Clock display. Shows next 4 upcoming tasks across all persons. |
 | **ACTIVE** | Person colour | Task is within its time window. Countdown timer shown. |
 | **OVERTIME** | Person colour (red timer) | Task window has elapsed. Timer shows 0:00 in red. Remains until parent resolves. |
-| **COMPLETE** | Gold (#FFD700) | Parent confirmed completion. Shown for 2 minutes, then task is removed from the queue. |
+| **COMPLETE** | Gold (#FFD700) | Parent confirmed completion. Shown for the duration of COMPLETE_EXPIRY_SECONDS (default 10s), then task is removed from the queue. |
 | **MISSED** | Red (#d32f2f, pulsing) | Parent flagged task as missed. Persists until parent clears it. |
-| **DONE** | — | Internal server state. Task is permanently resolved for the day. Not displayed. |
+| **DONE** | — | Internal server state. Task is permanently resolved for the day via the done: set. Not displayed. |
 
 ### State Transitions
 
@@ -120,9 +127,9 @@ IDLE → ACTIVE        (task window starts)
 ACTIVE → OVERTIME     (task window ends, no parent action)
 ACTIVE → COMPLETE     (parent taps "Complete" on admin page)
 ACTIVE → MISSED       (parent taps "Missed" on admin page)
-COMPLETE → DONE       (after 2 minutes, server-side auto-expiry)
+COMPLETE → DONE       (after COMPLETE_EXPIRY_SECONDS, task added to done: set at resolve time)
 MISSED → IDLE         (parent taps "Clear Missed" on admin page)
-DONE → (task skipped in computePersonState for the rest of the day)
+DONE → (task skipped in compute_person_state for the rest of the day)
 
 ### No Auto-Resolution Principle
 
@@ -145,20 +152,24 @@ Tasks never auto-complete. Once a task's time window ends, it enters OVERTIME an
 
 POST /api/task/resolve
 {
-  "person": "Sam",
+  "person": "Billy",
   "task": "SHOWER",
   "action": "complete"
 }
 
 action can be "complete" or "missed".
 
+When action is "complete", the task is immediately added to the day's done: set so it will not reappear after the display flag expires. The flag TTL only controls how long the gold COMPLETE card is visible.
+
 ### Clear Task Flag
 
 POST /api/task/clear
 {
-  "person": "Sam",
+  "person": "Billy",
   "task": "SHOWER"
 }
+
+Also removes the task from the done: set, returning it to its time-based state (active or overtime).
 
 ### Server-Side Validation
 
@@ -166,6 +177,7 @@ The POST /api/schedule endpoint validates all fields before writing to disk. The
 
 - color must match #RRGGBB hex format
 - beeps must be an integer between 0 and 20
+- sound and complete_sound (if present) must match safe relative paths ending in .mp3, .wav, or .ogg
 - start must match HH:MM 24-hour format
 - duration_min must be a positive integer
 - days (if present) must be a non-empty array of valid day abbreviations
@@ -189,6 +201,8 @@ All visible columns share equal width. Each column contains:
 ## Audio Cues
 
 Each person has a configurable beeps value. When a task becomes active, the kiosk plays the corresponding number of beeps to identify the person audibly. This allows the child to identify whose task triggered without seeing the screen.
+
+Custom audio files can replace the default beeps and chimes. Place files in static/sounds/ and reference them via the sound and complete_sound fields in schedule.json. Supported formats: .mp3, .wav, .ogg. If a file is missing or fails to play, the system automatically falls back to synthesized tones.
 
 The AudioContext is lazily initialised on first user interaction (to comply with browser autoplay policies) and automatically resumed if the browser suspends it after inactivity.
 
@@ -241,6 +255,8 @@ services:
       - FLASK_DEBUG=0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - COMPLETE_EXPIRY_SECONDS=10
+      - DONE_SET_EXPIRY_SECONDS=86400
     volumes:
       - ./schedule.json:/app/schedule.json
       - ./static:/app/static
@@ -267,12 +283,14 @@ Requires=docker.service
 Type=simple
 WorkingDirectory=/opt/focusflow
 ExecStartPre=/usr/bin/docker start focusflow-redis
-ExecStart=/usr/bin/python3 server.py
+ExecStart=/usr/bin/python3 app.py
 Restart=always
 RestartSec=5
 Environment=FLASK_DEBUG=0
 Environment=REDIS_HOST=localhost
 Environment=REDIS_PORT=6379
+Environment=COMPLETE_EXPIRY_SECONDS=10
+Environment=DONE_SET_EXPIRY_SECONDS=86400
 
 [Install]
 WantedBy=multi-user.target
@@ -292,7 +310,7 @@ The ExecStartPre ensures the Redis container is running before the server starts
 
 - Task flags are stored in Redis. A Redis restart clears all flags and done sets.
 - No authentication on API endpoints (assume trusted local network)
-- No midnight rollover processing — old done: sets auto-expire after 48 hours via Redis TTL
+- No midnight rollover processing — old done: sets auto-expire after 24 hours via Redis TTL
 - Admin page requires network access to the server
 - No WebSocket support (polling only)
 - No concurrent-edit detection on schedule saves (last-write-wins)
@@ -309,3 +327,19 @@ AI assistance (Lumo by Proton) was used in the following capacities:
 - **JavaScript coding standards** — JSDoc annotations, ES6+ refactoring, and decoupling from HTML
 
 No AI was involved in architectural decisions, therapeutic model design, requirements definition, or acceptance testing. The AI served as a code-quality and formatting tool, not a co-designer.
+
+## License
+
+This project is licensed under the **FocusFlow Non-Commercial License (FFNCL) v1.0**.
+
+You are free to use, modify, and distribute FocusFlow for **personal, educational, and non-commercial purposes** only. 
+
+**Restrictions:**
+- **No Commercial Use:** You may not sell, license, or incorporate this software into any commercial product or service.
+- **No Derivative Distribution:** While you may modify the code for your own private use, you may not distribute modified versions without explicit written permission.
+- **Attribution Required:** All copies must retain the original copyright and license notice.
+
+For full legal terms, including warranty disclaimers and trademark reservations, see the [`LICENSE`](LICENSE) file in the root of this repository.
+
+**Commercial Licensing:**  
+If you wish to use FocusFlow for commercial purposes or distribute derivative works, please contact the author for a separate commercial license agreement.
