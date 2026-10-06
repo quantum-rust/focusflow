@@ -2,101 +2,81 @@
 
 All notable changes to FocusFlow will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [0.8.0] — 2026-10-06 (Stable Release)
 
-## [Unreleased]
+### 🔄 Major Architectural Changes
 
-### Added
-- Modular backend architecture splitting server.py into config.py, validation.py, state.py, and app.py
-- Environment variable configuration for COMPLETE_EXPIRY_SECONDS and DONE_SET_EXPIRY_SECONDS
-- Per-person custom audio files for task activation and completion with automatic fallback to synthesized beeps/chimes
-- static/sounds/ directory structure for media assets
+#### Rebase & Consolidation
+- **Project Rebase**: The codebase has been rebased from a fragmented development history into a single, coherent release. Previous incremental patches (timezone fixes, import corrections, syntax repairs) have been merged into a unified source tree.
+- **Dependency Cleanup**: Resolved circular import issues (`config.py` vs `state.py`) and standardized constant naming (`DEFAULT_SCHEDULE_FILE`).
+- **Static Path Normalization**: Unified Flask `static_url_path` configuration to ensure consistent asset delivery (`/js/kiosk.js`, `/static/...`).
 
-### Changed
-- Reduced default COMPLETE_EXPIRY_SECONDS from 120 to 10 seconds for better support of short-duration tasks
-- Reduced DONE_SET_EXPIRY_SECONDS from 48 hours to 24 hours for simpler cleanup
-- Moved Redis operations to dedicated functions in state.py
-- Improved error messages and logging throughout
+#### Dual-Slot Rendering Model (Breaking Change)
+- **New State Structure**: The `/api/state` endpoint now returns two distinct task slots per person:
+  - `attention_task`: The highest-priority stuck task (OVERTIME, MISSED, or pending COMPLETE).
+  - `active_task`: The currently active task within its time window.
+- **Visual Overhaul**: The kiosk no longer uses a FIFO queue. Instead:
+  - **Top Slot**: Displays the `attention_task` (e.g., "SHOWER - Waiting for parent" in red) to enforce accountability.
+  - **Bottom Slot**: Displays the `active_task` (e.g., "DINNER - 5 min remaining") so live tasks are never masked by overdue ones.
+- **Behavioral Impact**: Overdue tasks no longer block the display of subsequent active tasks. The parent must resolve the `attention_task` manually; the system does not auto-clear it.
 
-### Fixed
-- Critical bug where completed tasks would reappear as overtime after the display flag expired
-- Day-key calculation errors causing cross-day contamination of done sets
-- Audio playback failures not triggering fallback mechanisms
-- XSS vulnerabilities in admin and kiosk rendering (using textContent instead of innerHTML)
+### ✨ New Features
 
-### Removed
-- Monolithic server.py file (replaced by modular components)
+- **Offline Fallback**: Kiosk now caches the last known state in `localStorage`. If the network drops, the display persists with the last valid data instead of showing a blank screen.
+- **Per-Person Sound Muting**: Added a toggle in the Admin panel to mute activation/completion sounds for specific individuals (stored in `localStorage`).
+- **Gentle Empty State**: When no tasks are active and none are upcoming, the idle screen displays "Enjoy your free time today!" instead of a blank schedule.
+- **Dynamic Timezone Support**: Server now detects the system timezone (or `TZ` env var) automatically, removing the hardcoded UTC+8 offset. Kiosk renders time in the device's local format while calculating logic in server epoch time.
 
-## [0.7.0] - 2026-08-25
+### 🐛 Bug Fixes
 
-### Added
-- Modular backend architecture with separate modules for configuration, validation, state, and application logic
-- Environment variable support for all configurable constants
-- Custom audio file support with fallback to synthesized sounds
-- Atomic file writing for schedule updates
-- Comprehensive validation for sound file paths
+- **Syntax Errors**: Fixed missing closing parenthesis in `playAscendingTone()` that caused the entire kiosk script to fail parsing.
+- **Import Mismatches**: Corrected `DEFAULT_SCHEDULE_FILE` vs `SCHEDULE_FILE` naming conflicts between `config.py` and `state.py`.
+- **Audio Logic**: Fixed mute detection to use the `person` name directly rather than parsing sound paths, ensuring the mute toggle actually works.
+- **Render Loop**: Fixed `renderIdle` logic to correctly handle empty schedules without throwing undefined errors.
 
-### Changed
-- Refactored server.py into four focused modules:
-  - config.py: Centralized configuration and constants
-  - validation.py: Input validation logic
-  - state.py: State computation and Redis operations
-  - app.py: Flask application and routes
-- Updated Dockerfile to copy new module files
-- Improved error handling and logging throughout
+### 🛠️ Technical Improvements
 
-### Fixed
-- Fixed completed tasks reappearing as overtime after flag expiration
-- Fixed day-key calculation errors affecting done set isolation
-- Fixed audio fallback not triggering on playback failure
-- Fixed XSS vulnerabilities in client-side rendering
+- **Modularization**: Split server logic into `config.py`, `validation.py`, `state.py`, and `app.py` for better testability.
+- **Validation**: Enhanced `validation.py` to strictly check schedule payloads before writing to disk.
+- **Atomic Writes**: Schedule saves now use `os.replace` (write-to-temp then rename) to prevent corruption on crash.
+- **Redis Persistence**: Tasks flags and `done` sets now expire correctly (2 mins for `COMPLETE`, 24h for `DONE` sets).
 
-### Security
-- Added strict path validation for sound files to prevent directory traversal
-- Sanitized all user inputs in admin interface
-- Implemented safe name validation for Redis keys
+---
 
-## [0.6.0] - 2026-08-20
+## [0.7.0] — 2026-09-28 (Development Pre-Rebase)
 
 ### Added
-- Initial implementation of task completion flags with Redis TTL
-- Basic admin interface for manual task resolution
-- Time synchronization between server and clients
-- Color-coded task cards per person
+- Basic multi-person support with per-person colors and beep counts.
+- Day-of-week filtering for tasks.
+- Dynamic horizontal layout for active tasks.
+- COMPLETE state (gold card) for parent-confirmed tasks.
 
 ### Changed
-- Switched from client-side to server-side state computation
-- Implemented Redis-based persistence for task flags
+- Removed DONE state entirely — system always reverts to IDLE after COMPLETE display.
+- Updated schedule format to support per-person configuration.
 
 ### Fixed
-- Fixed race conditions in concurrent task updates
-- Fixed timezone inconsistencies in time calculations
+- Multiple task flags overwriting each other.
+- Stale COMPLETE cards lingering after expiry.
 
-## [0.5.0] - 2026-08-15
+---
+
+## [0.6.0] — 2026-08-20
 
 ### Added
-- Docker Compose orchestration for Redis and server
-- Basic kiosk display with idle clock view
-- Upcoming task preview in idle state
+- Admin Page (`static/admin.html`)
+- Multi-Person Support
+- Audio Cues
+- Idle Screen Schedule
 
 ### Changed
-- Migrated from local file storage to Redis for state management
-- Improved polling intervals for better responsiveness
+- No Auto-Resolution: Tasks remain in OVERTIME until parent resolves.
 
-### Fixed
-- Fixed memory leaks in long-running sessions
-- Fixed incorrect time displays in different timezones
+---
 
-## [0.4.0] - 2026-08-10
+## [0.5.0] — 2026-08-15
 
 ### Added
-- Initial prototype with basic task scheduling
-- Simple HTML/CSS interface
-- Local file-based state storage
-
-### Changed
-- Simplified data model for easier maintenance
-
-### Fixed
-- Fixed basic rendering issues in kiosk mode
+- Basic IDLE, ACTIVE, DONE, and MISSED states.
+- Timezone-independent logic using epoch milliseconds.
+- Flask server serving static kiosk page.

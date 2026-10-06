@@ -2,11 +2,18 @@
  * FocusFlow Kiosk Client
  *
  * Polls the server for pre-computed schedule state and renders either an
- * idle clock view or a task board with active and upcoming tasks.
+ * idle clock view or a task board with attention and active tasks.
+ *
+ * Rendering model (dual-slot):
+ *   - attention_task: overtime / missed / complete task pinned to top slot
+ *     until parent resolves it (no auto-resolution principle).
+ *   - active_task:    the currently in-window task, displayed beneath the
+ *     attention card so an overdue task never masks the live one.
+ *   - upcoming:       future tasks after the active task.
  *
  * Supports per-person media files for activation and completion sounds,
- * with automatic fallback to beep-based synthesis if no media file is
- * declared or playback fails.
+ * per-person mute toggles (localStorage), offline state caching, and
+ * gentle empty-schedule messaging.
  *
  * Dependencies: None (vanilla ES6+, uses Web Audio API).
  * Target: Kiosk displays / wall-mounted screens.
@@ -29,6 +36,9 @@
   /** Number of consecutive fetch failures before showing the reconnect overlay. */
   const MAX_FETCH_FAILURES = 3;
 
+  /** localStorage key for the offline state cache. */
+  const LS_STATE_KEY = 'focusflow_last_state';
+
   // --- DOM ELEMENTS -------------------------------------------------------
 
   const elHeader = document.getElementById('header');
@@ -50,41 +60,29 @@
   /** Previous per-person states for audio transition detection. */
   const prevStates = {};
 
+  /** Last good /api/state payload (for offline cache + fallback render). */
+  let lastGoodData = null;
+
   /** Consecutive fetch failure counter. */
   let fetchFailures = 0;
 
   // --- AUDIO ---------------------------------------------------------------
-  //
+
   /** Lazily-initialised AudioContext for synth beep tones. */
   let audioCtx = null;
 
-  /**
-   * Initialise the AudioContext if it hasn't been created yet.
-   * Must be called after a user gesture to satisfy autoplay policies.
-   */
   function initAudio() {
     if (!audioCtx) {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
   }
 
-  /**
-   * Ensure the AudioContext is running (browsers suspend it after inactivity).
-   */
   function ensureAudioRunning() {
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume();
     }
   }
 
-  /**
-   * Play a sequence of sine-wave tones.
-   *
-   * @param {number} freq       - Frequency in Hz.
-   * @param {number} durationMs - Duration of each tone in milliseconds.
-   * @param {number} [count=1]  - Number of tones to play.
-   * @param {number} [spacingMs] - Gap between tones (defaults to duration + 150ms).
-   */
   function playTone(freq, durationMs, count = 1, spacingMs = null) {
     if (!audioCtx) return;
     const gap = spacingMs || (durationMs + 150);
@@ -104,18 +102,10 @@
     }
   }
 
-  /**
-   * Play the default beep fallback for activation sounds.
-   *
-   * @param {number} [beepCount=1] - Number of beeps to play.
-   */
   function playBeeps(beepCount = 1) {
     playTone(660, 120, beepCount, 270);
   }
 
-  /**
-   * Play an ascending three-note completion chime (C-E-G).
-   */
   function playAscendingTone() {
     playTone(523, 150, 1);
     setTimeout(() => playTone(659, 150, 1), 200);
@@ -125,18 +115,12 @@
   /**
    * Attempt to play a media file, falling back to a synth-based function
    * if the file is missing, the path is null, or playback fails.
-   *
-   * @param {string|null} soundPath  - Relative path to media file, or null.
-   * @param {Function}   fallbackFn - Function to call if media playback fails.
    */
   function playSoundWithFallback(soundPath, fallbackFn) {
     if (soundPath) {
       const audio = new Audio(soundPath);
       audio.play().catch(err => {
-        console.warn(
-          `Media playback failed (${soundPath}), using fallback.`,
-          err,
-        );
+        console.warn(`Media playback failed (${soundPath}), using fallback.`, err);
         fallbackFn();
       });
     } else {
@@ -145,39 +129,36 @@
   }
 
   /**
-   * Play the activation sound for a person.
-   *
-   * Tries a per-person media file first. If none is declared or
-   * playback fails, falls back to the configured number of beeps.
-   *
-   * @param {string|null} soundPath - Relative path to media file, or null.
-   * @param {number} [beepCount=1]  - Number of beeps for fallback.
+   * Play the activation sound for a person, respecting mute preference.
    */
-  function playActivationSound(soundPath, beepCount = 1) {
+  function playActivationSound(person, soundPath, beepCount = 1) {
     initAudio();
+    if (isMuted(person)) return;
     playSoundWithFallback(soundPath, () => playBeeps(beepCount));
   }
 
   /**
-   * Play the completion sound for a person.
-   *
-   * Tries a per-person media file first. If none is declared or
-   * playback fails, falls back to the ascending three-note chime.
-   *
-   * @param {string|null} soundPath - Relative path to media file, or null.
+   * Play the completion sound for a person, respecting mute preference.
    */
-  function playCompleteSound(soundPath) {
+  function playCompleteSound(person, soundPath) {
     initAudio();
+    if (isMuted(person)) return;
     playSoundWithFallback(soundPath, playAscendingTone);
+  }
+
+  /**
+   * Check per-person mute flag in localStorage.
+   */
+  function isMuted(person) {
+    try {
+      return localStorage.getItem(`${person}_mute`) === 'true';
+    } catch (e) {
+      return false;
+    }
   }
 
   // --- TIME SYNC -----------------------------------------------------------
 
-  /**
-   * Fetch server time and compute the offset from client clock.
-   *
-   * @returns {Promise<void>}
-   */
   async function syncTime() {
     try {
       const res = await fetch('/api/time');
@@ -188,23 +169,12 @@
     }
   }
 
-  /**
-   * Return the current time in milliseconds, corrected for server offset.
-   *
-   * @returns {number} Server-aligned epoch milliseconds.
-   */
   function now() {
     return Date.now() + serverTimeOffset;
   }
 
   // --- FORMAT HELPERS ------------------------------------------------------
 
-  /**
-   * Format a millisecond duration as M:SS (ceiling to nearest second).
-   *
-   * @param {number} ms - Milliseconds remaining.
-   * @returns {string} Formatted countdown string.
-   */
   function formatCountdown(ms) {
     if (ms <= 0) return '0:00';
     const s = Math.ceil(ms / 1000);
@@ -213,12 +183,6 @@
     return `${m}:${sec < 10 ? '0' : ''}${sec}`;
   }
 
-  /**
-   * Format a millisecond duration as a human-readable relative string.
-   *
-   * @param {number} ms - Milliseconds until a task starts.
-   * @returns {string} e.g. "5 min", "1h 30m", "now".
-   */
   function formatDuration(ms) {
     if (ms <= 0) return 'now';
     const m = Math.ceil(ms / 60000);
@@ -228,25 +192,29 @@
     return `${h}h ${rem}m`;
   }
 
-  /**
-   * Pad a number to two digits with a leading zero.
-   *
-   * @param {number} n - Number to pad.
-   * @returns {string} Two-digit string.
-   */
   function pad2(n) {
     return n < 10 ? `0${n}` : String(n);
   }
 
-  // --- RENDER: IDLE VIEW ---------------------------------------------------
+  // --- DOM BUILDER ---------------------------------------------------------
 
   /**
-   * Render the idle view (large clock + upcoming task preview).
-   *
-   * @param {Array<Object>} data - State array from /api/state.
+   * Create a DOM element with attributes and children in one call.
    */
+  function el(tag, opts = {}) {
+    const node = document.createElement(tag);
+    if (opts.className) node.className = opts.className;
+    if (opts.text != null) node.textContent = opts.text;
+    if (opts.style) Object.assign(node.style, opts.style);
+    if (opts.children) node.append(...opts.children);
+    return node;
+  }
+
+  // --- RENDER: IDLE VIEW ---------------------------------------------------
+
   function renderIdle(data) {
     elHeader.style.display = 'none';
+    elHeader.classList.remove('clock-visible');
     elTasksContainer.style.display = 'none';
     elTasksContainer.classList.remove('visible');
     elIdleView.style.display = 'flex';
@@ -266,70 +234,86 @@
     upcoming = upcoming.slice(0, 4);
 
     if (upcoming.length === 0) {
-      const empty = document.createElement('div');
-      empty.style.cssText = 'color:#666;text-align:center;font-size:2vw;margin-top:2vh;';
-      empty.textContent = 'No upcoming tasks';
       elIdleSchedule.innerHTML = '';
+      const empty = el('div', {
+        text: 'Enjoy your free time today!',
+        style: {
+          color: '#666', textAlign: 'center',
+          fontSize: '2vw', marginTop: '2vh',
+        },
+      });
       elIdleSchedule.appendChild(empty);
       return;
     }
 
     elIdleSchedule.innerHTML = '';
     for (const u of upcoming) {
-      const item = document.createElement('div');
-      item.className = 'sched-item';
-
-      const timeSpan = document.createElement('span');
-      timeSpan.className = 'sched-time';
-      timeSpan.textContent = u.start;
-
-      const personSpan = document.createElement('span');
-      personSpan.className = 'sched-person';
-      personSpan.textContent = u.person.replace(/_/g, ' ').toUpperCase();
-
-      const taskSpan = document.createElement('span');
-      taskSpan.className = 'sched-task';
-      taskSpan.textContent = u.task;
-
-      item.append(timeSpan, personSpan, taskSpan);
+      const item = el('div', { className: 'sched-item' }, );
+      item.append(
+        el('span', { className: 'sched-time', text: u.start }),
+        el('span', {
+          className: 'sched-person',
+          text: u.person.replace(/_/g, ' ').toUpperCase(),
+        }),
+        el('span', { className: 'sched-task', text: u.task }),
+      );
       elIdleSchedule.appendChild(item);
     }
   }
 
-  // --- RENDER: TASKS BOARD -------------------------------------------------
+  // --- RENDER: ATTENTION CARD (top slot) -----------------------------------
 
   /**
-   * Create a DOM element with attributes and children in one call.
-   *
-   * @param {string} tag - HTML tag name.
-   * @param {Object} [opts] - Optional properties.
-   * @param {string} [opts.className] - Class to apply.
-   * @param {string} [opts.text] - Text content (uses textContent, XSS-safe).
-   * @param {Object} [opts.style] - Inline style overrides.
-   * @param {HTMLElement[]} [opts.children] - Child elements to append.
-   * @returns {HTMLElement} The created element.
+   * Build the attention card: overtime, missed, or complete task
+   * pinned to the top of the column until parent resolution.
    */
-  function el(tag, opts = {}) {
-    const node = document.createElement(tag);
-    if (opts.className) node.className = opts.className;
-    if (opts.text != null) node.textContent = opts.text;
-    if (opts.style) Object.assign(node.style, opts.style);
-    if (opts.children) node.append(...opts.children);
-    return node;
+  function buildAttentionCard(p) {
+    const at = p.attention_task;
+    const st = p.attention_state;
+    if (!at || !st) return null;
+
+    const cls = st === 'complete' ? 'complete'
+      : st === 'missed' ? 'missed'
+      : 'active';  // overtime renders on person colour with red timer
+
+    const card = el('div', { className: `task-card ${cls}` });
+
+    if (st === 'complete') {
+      card.append(
+        el('div', { className: 'card-check', text: '\u2713' }),
+        el('div', { className: 'card-task', text: at.task }),
+        el('div', { className: 'card-complete-label', text: 'COMPLETE' }),
+      );
+    } else if (st === 'missed') {
+      card.append(
+        el('div', { className: 'card-check', text: '\u2715' }),
+        el('div', { className: 'card-task', text: at.task }),
+        el('div', { className: 'card-complete-label', text: 'MISSED' }),
+      );
+    } else {
+      // Overtime — persistent red timer until parent resolves.
+      card.style.backgroundColor = p.color;
+      card.append(
+        el('div', { className: 'card-task', text: at.task }),
+        el('div', {
+          className: 'card-countdown',
+          text: '0:00',
+          style: { color: '#ff5252' },
+        }),
+        el('div', { className: 'card-next', text: 'Waiting for parent' }),
+      );
+    }
+    return card;
   }
 
-  /**
-   * Render the active task board (columns per person with active + upcoming cards).
-   *
-   * @param {Array<Object>} data - State array from /api/state.
-   */
+  // --- RENDER: TASKS BOARD -------------------------------------------------
+
   function renderTasks(data) {
     elHeader.style.display = 'flex';
     elHeader.classList.add('clock-visible');
     elTasksContainer.style.display = 'flex';
     elTasksContainer.classList.add('visible');
     elIdleView.style.display = 'none';
-    elTasksContainer.innerHTML = '';
 
     const t = new Date(now());
     elHeaderClock.textContent = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
@@ -340,7 +324,8 @@
 
     const currentTime = now();
 
-    // Filter to only show columns with active tasks or imminent upcoming.
+    // Column visibility: show if any attention/active task exists,
+    // or an upcoming task starts within the visibility window.
     const cols = data.filter(p => {
       if (p.state !== 'idle') return true;
       if (p.upcoming.length > 0) {
@@ -354,6 +339,8 @@
       return;
     }
 
+    elTasksContainer.innerHTML = '';
+
     for (const p of cols) {
       const col = el('div', { className: 'person-col' });
 
@@ -363,48 +350,29 @@
         text: p.person.replace(/_/g, ' ').toUpperCase(),
       }));
 
-      // Active / complete / missed card.
+      // 1. Attention card (overtime / missed / complete) — top slot.
+      const attentionCard = buildAttentionCard(p);
+      if (attentionCard) col.appendChild(attentionCard);
+
+      // 2. Active task card — displayed beneath the attention card.
       if (p.active_task) {
         const at = p.active_task;
-        const cls = p.state === 'complete' ? 'complete'
-          : p.state === 'missed' ? 'missed'
-          : 'active';
-        const card = el('div', { className: `task-card ${cls}` });
-
-        if (p.state === 'complete') {
-          card.append(
-            el('div', { className: 'card-check', text: '\u2713' }),
-            el('div', { className: 'card-task', text: at.task }),
-            el('div', { className: 'card-complete-label', text: 'COMPLETE' }),
-          );
-        } else if (p.state === 'missed') {
-          card.append(
-            el('div', { className: 'card-check', text: '\u2715' }),
-            el('div', { className: 'card-task', text: at.task }),
-            el('div', { className: 'card-complete-label', text: 'MISSED' }),
-          );
-        } else {
-          card.style.backgroundColor = p.color;
-          const isOver = currentTime > at.end_ms;
-          card.append(
-            el('div', { className: 'card-task', text: at.task }),
-            el('div', {
-              className: 'card-countdown',
-              text: isOver ? '0:00' : formatCountdown(at.end_ms - currentTime),
-              style: isOver ? { color: '#ff5252' } : null,
-            }),
-            el('div', {
-              className: 'card-next',
-              text: isOver ? 'Waiting for parent' : '',
-            }),
-          );
-        }
+        const card = el('div', { className: 'task-card active' });
+        card.style.backgroundColor = p.color;
+        card.append(
+          el('div', { className: 'card-task', text: at.task }),
+          el('div', {
+            className: 'card-countdown',
+            text: formatCountdown(at.end_ms - currentTime),
+          }),
+        );
         col.appendChild(card);
       }
 
-      // Upcoming task cards (max 2, only those after the active task ends).
+      // 3. Upcoming tasks (max 2, only those after the active task ends).
       let shown = 0;
-      const afterMs = p.active_task ? p.active_task.end_ms : currentTime;
+      const afterMs = p.active_task ? p.active_task.end_ms
+        : (p.attention_task ? p.attention_task.end_ms : currentTime);
       for (const u of p.upcoming) {
         if (shown >= 2) break;
         if (u.start_ms > afterMs) {
@@ -421,16 +389,17 @@
         }
       }
 
-      // Filler cards.
-      if (shown === 0 && !p.active_task) {
+      // Filler cards if nothing upcoming was shown.
+      if (shown === 0 && !p.active_task && !p.attention_task) {
         col.appendChild(el('div', {
           className: 'task-card free',
           children: [el('div', { className: 'card-task', text: 'No upcoming tasks' })],
         }));
-      } else if (shown === 0 && p.active_task) {
+      } else if (shown === 0 && !p.active_task && p.attention_task) {
+        // Attention card only — no active task running.
         col.appendChild(el('div', {
           className: 'task-card free',
-          children: [el('div', { className: 'card-task', text: 'Last task' })],
+          children: [el('div', { className: 'card-task', text: 'Waiting for next task' })],
         }));
       }
 
@@ -438,11 +407,25 @@
     }
   }
 
-  // --- MAIN LOOP -----------------------------------------------------------
+  // --- RENDER DISPATCH -----------------------------------------------------
 
   /**
-   * Fetch /api/state, trigger audio on state transitions, and render.
+   * Decide which view to render from a state array.
    */
+  function render(data) {
+    const hasBoard = data.some(p =>
+      p.state !== 'idle' ||
+      (p.upcoming.length > 0 &&
+       (p.upcoming[0].start_ms - now()) <= VISIBILITY_WINDOW_MS));
+    if (hasBoard) {
+      renderTasks(data);
+    } else {
+      renderIdle(data);
+    }
+  }
+
+  // --- MAIN LOOP -----------------------------------------------------------
+
   function tick() {
     ensureAudioRunning();
     fetch('/api/state')
@@ -454,25 +437,24 @@
         fetchFailures = 0;
         elReconnectOverlay.classList.remove('visible');
 
-        // Audio: detect state transitions.
+        if (!Array.isArray(data)) return;
+
+        // Audio: detect state transitions per person.
         data.forEach(p => {
           const prev = prevStates[p.person];
           if (p.state === 'active' && prev !== 'active') {
-            playActivationSound(p.sound, p.beeps);
+            playActivationSound(p.person, p.sound, p.beeps);
           }
           if (p.state === 'complete' && prev !== 'complete') {
-            playCompleteSound(p.complete_sound);
+            playCompleteSound(p.person, p.complete_sound);
           }
           prevStates[p.person] = p.state;
         });
 
-        // Render.
-        const hasActive = data.some(p => p.state !== 'idle');
-        if (hasActive) {
-          renderTasks(data);
-        } else {
-          renderIdle(data);
-        }
+        // Render fresh state and cache it.
+        lastGoodData = data;
+        saveCachedState();
+        render(data);
       })
       .catch(err => {
         console.error('Fetch failed', err);
@@ -483,17 +465,45 @@
       });
   }
 
+  // --- OFFLINE CACHE (LocalStorage) -----------------------------------------
+
+  function saveCachedState() {
+    if (!lastGoodData) return;
+    try {
+      localStorage.setItem(LS_STATE_KEY, JSON.stringify({
+        data: lastGoodData,
+        ts: now(),
+      }));
+    } catch (e) {
+      // Storage may be full or unavailable in kiosk mode — non-fatal.
+    }
+  }
+
+  function loadCachedState() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(LS_STATE_KEY));
+      if (cached && Array.isArray(cached.data)) {
+        // Seed transition tracking so no stale audio fires on reconnect.
+        cached.data.forEach(p => {
+          prevStates[p.person] = p.state;
+        });
+        // Only render from cache if the first live poll hasn't arrived yet.
+        if (!lastGoodData) {
+          render(cached.data);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse cached state:', e);
+    }
+  }
+
   // --- FULLSCREEN ----------------------------------------------------------
 
-  /**
-   * Enter fullscreen on first user interaction (click or touch).
-   * Removes its own listeners after firing once.
-   */
   function enterFullscreen() {
     const docEl = document.documentElement;
-    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+    if (!docEl.fullscreenElement && !docEl.webkitFullscreenElement) {
       if (docEl.requestFullscreen) docEl.requestFullscreen();
-      else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+      else if (docEl.webkitRequestFullscreen) docEl.webkitFullscreen;
     }
     document.removeEventListener('click', enterFullscreen);
     document.removeEventListener('touchstart', enterFullscreen);
@@ -501,6 +511,7 @@
 
   // --- INIT ----------------------------------------------------------------
 
+  loadCachedState();           // Instant paint from cache, if available.
   syncTime().then(tick);
   setInterval(tick, POLL_INTERVAL_MS);
   setInterval(syncTime, TIME_SYNC_INTERVAL_MS);

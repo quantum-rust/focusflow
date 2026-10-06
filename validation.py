@@ -1,9 +1,7 @@
 """
 FocusFlow Validation Module
-
 Provides validation functions for schedule payloads and Redis key inputs.
 """
-
 from __future__ import annotations
 
 from typing import Any
@@ -12,15 +10,7 @@ from config import HEX_COLOR_RE, SAFE_NAME_RE, SOUND_PATH_RE, TIME_RE, VALID_DAY
 
 
 def validate_schedule(data: Any) -> list[str]:
-    """Validate a schedule payload before writing to disk.
-
-    Args:
-        data: The decoded JSON object to validate.
-
-    Returns:
-        A list of human-readable error strings. An empty list means the
-        payload is valid.
-    """
+    """Validate a schedule payload before writing to disk."""
     errors: list[str] = []
 
     if not isinstance(data, dict):
@@ -107,12 +97,5 @@ def validate_schedule(data: Any) -> list[str]:
 
 
 def validate_safe_name(name: str | None) -> bool:
-    """Check that a person or task name is safe for use in Redis keys.
-
-    Args:
-        name: The name to validate.
-
-    Returns:
-        True if the name matches the allowed character set.
-    """
+    """Check that a person or task name is safe for use in Redis keys."""
     return bool(name and SAFE_NAME_RE.match(name))

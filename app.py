@@ -1,11 +1,7 @@
 """
 FocusFlow Application Module
-
 Flask application with API routes for the FocusFlow scheduling system.
-Imports configuration from ``config.py``, state computation from
-``state.py``, and validation from ``validation.py``.
 """
-
 from __future__ import annotations
 
 import json
@@ -18,10 +14,10 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from config import (
     COMPLETE_EXPIRY_SECONDS,
     DONE_SET_EXPIRY_SECONDS,
+    DEFAULT_SCHEDULE_FILE,
     LOCAL_TZ,
     REDIS_HOST,
     REDIS_PORT,
-    SCHEDULE_FILE,
     logger,
 )
 from state import (
@@ -58,21 +54,18 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 
 @app.route("/")
 def index() -> Response:
-    """Serve the kiosk interface."""
     return send_from_directory("static", "index.html")
 
 
 @app.route("/admin")
 def admin() -> Response:
-    """Serve the admin panel."""
     return send_from_directory("static", "admin.html")
 
 
 @app.route("/api/schedule")
 def get_schedule() -> Response:
-    """Retrieve the current schedule configuration."""
     try:
-        with open(SCHEDULE_FILE, "r", encoding="utf-8") as fh:
+        with open(DEFAULT_SCHEDULE_FILE, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         resp = jsonify(data)
         resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -89,7 +82,6 @@ def get_schedule() -> Response:
 
 @app.route("/api/schedule", methods=["POST"])
 def save_schedule() -> Response:
-    """Save an updated schedule configuration."""
     try:
         new_schedule = request.get_json()
         if not new_schedule:
@@ -111,7 +103,6 @@ def save_schedule() -> Response:
 
 @app.route("/api/time")
 def get_time() -> Response:
-    """Return current server time and timezone information."""
     now = datetime.now(LOCAL_TZ)
     return jsonify({
         "iso": now.isoformat(),
@@ -122,7 +113,6 @@ def get_time() -> Response:
 
 @app.route("/api/state")
 def get_state() -> Response:
-    """Return fully computed state for all scheduled persons."""
     now_ms = get_local_now_ms()
     day_key = get_day_key(now_ms)
     midnight_ms = get_midnight_ms(now_ms)
@@ -146,7 +136,6 @@ def get_state() -> Response:
 
 @app.route("/api/task/resolve", methods=["POST"])
 def resolve_task() -> Response:
-    """Flag a task as complete or missed."""
     try:
         data = request.get_json()
         if not data:
@@ -186,7 +175,6 @@ def resolve_task() -> Response:
 
 @app.route("/api/task/clear", methods=["POST"])
 def clear_task() -> Response:
-    """Clear a task flag and remove from done set."""
     try:
         data = request.get_json()
         if not data:
@@ -217,13 +205,12 @@ def clear_task() -> Response:
 
 @app.route("/favicon.ico")
 def favicon() -> Response:
-    """Return an empty 204 for favicon requests."""
     return "", 204
 
 
 if __name__ == "__main__":
-    if not os.path.exists(SCHEDULE_FILE):
-        with open(SCHEDULE_FILE, "w", encoding="utf-8") as fh:
+    if not os.path.exists(DEFAULT_SCHEDULE_FILE):
+        with open(DEFAULT_SCHEDULE_FILE, "w", encoding="utf-8") as fh:
             json.dump({"schedules": {}}, fh)
 
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"

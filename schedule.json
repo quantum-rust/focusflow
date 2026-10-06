@@ -1,28 +1,3 @@
 {
-  "schedules": {
-    "Family": {
-      "color": "#6d4aff",
-      "beeps": 5,
-      "tasks": [
-        { "task": "DINNER", "start": "21:30", "duration_min": 30, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] },
-        { "task": "BEDTIME", "start": "22:30", "duration_min": 30, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }
-      ]
-    },
-    "Child_A": {
-      "color": "#00C853",
-      "beeps": 2,
-      "tasks": [
-        { "task": "WAKE UP", "start": "21:35", "duration_min": 5, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] },
-        { "task": "SHOWER", "start": "21:40", "duration_min": 15, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] },
-        { "task": "BRUSH TEETH", "start": "22:00", "duration_min": 5, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }
-      ]
-    },
-    "Child_B": {
-      "color": "#E91E63",
-      "beeps": 3,
-      "tasks": [
-        { "task": "READING", "start": "22:00", "duration_min": 30, "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }
-      ]
-    }
-  }
+  "schedules": {}
 }
