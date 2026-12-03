@@ -8,6 +8,25 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+### Changed
+- **The schedule is now a plain file on the Pi: `./data/schedule.json`**
+  (breaking for 0.9.0 installs). The `./data` folder is mounted in place of
+  the `focusflow-data` volume, so a schedule kept on the Pi can be dropped in
+  or edited directly, and admin-page saves land in the same file. The server
+  container now runs as the host user (`FOCUSFLOW_UID`/`FOCUSFLOW_GID`,
+  default 1000) instead of `nobody`, so `./data` stays editable without
+  `sudo`.
+- If the schedule file can't be created, the server now stops with a message
+  naming the folder and user. If the folder isn't writable, it warns that
+  saves will fail.
+
+### Upgrading
+From 0.9.0, copy the schedule out of the old volume before updating, or put
+your own file in `data/`:
+`docker compose cp focusflow:/app/data/schedule.json data/schedule.json`,
+then delete the `focusflow-data` volume. A `COPY schedule.json` line added
+to the Dockerfile is not needed and should be removed.
+
 ## [0.9.0] — 2026-12-03 (Security fixes)
 
 This release fixes security problems found in a code review. **Upgrade

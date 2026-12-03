@@ -226,8 +226,23 @@ def favicon() -> Response:
 
 if __name__ == "__main__":
     if not os.path.exists(DEFAULT_SCHEDULE_FILE):
-        with open(DEFAULT_SCHEDULE_FILE, "w", encoding="utf-8") as fh:
-            json.dump({"schedules": {}}, fh)
+        try:
+            with open(DEFAULT_SCHEDULE_FILE, "w", encoding="utf-8") as fh:
+                json.dump({"schedules": {}}, fh)
+        except OSError as exc:
+            logger.critical(
+                "Cannot create %s (%s). The folder must exist and be "
+                "writable by the server's user (uid %d); in Docker, check "
+                "FOCUSFLOW_UID and the owner of ./data.",
+                DEFAULT_SCHEDULE_FILE, exc, os.getuid(),
+            )
+            raise SystemExit(1)
+    elif not os.access(os.path.dirname(os.path.abspath(DEFAULT_SCHEDULE_FILE)), os.W_OK):
+        logger.warning(
+            "The folder holding %s isn't writable by uid %d, so saves from "
+            "the admin page will fail.",
+            DEFAULT_SCHEDULE_FILE, os.getuid(),
+        )
 
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
     app.run(host="0.0.0.0", port=8080, debug=debug_mode)

@@ -53,8 +53,9 @@ focusflow/
 └── .zed/tasks.json         # Zed tasks: build/install the kiosk app, tablet logs
 ```
 
-`schedule.json` is personal and not in the repository. The server creates an
-empty one on first start. In Docker it's stored at `/app/data/schedule.json`.
+`schedule.json` is personal and not in the repository. With Docker it lives
+in `data/schedule.json` (gitignored; only `data/.gitkeep` is committed). The
+server creates an empty one on first start.
 
 ## Setup
 
@@ -88,7 +89,8 @@ debug mode.
 | Environment variable | Default | Purpose |
 |---|---|---|
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis connection |
-| `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`) | Schedule location |
+| `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`, i.e. `./data/schedule.json` on the host) | Schedule location |
+| `FOCUSFLOW_UID` / `FOCUSFLOW_GID` | `1000` / `1000` | Docker only, set in `.env`: the user the server runs as, which must own `./data` |
 | `TZ` | system zone (UTC in Docker) | Server timezone, used when no household timezone is set |
 | `COMPLETE_EXPIRY_SECONDS` | `10` | How long the gold COMPLETE card is shown |
 | `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
@@ -328,7 +330,9 @@ services:
   focusflow:
     build: .
     container_name: focusflow-server
-    user: 65534:65534
+    # Runs as your Pi user so ./data stays editable without sudo.
+    # Set FOCUSFLOW_UID / FOCUSFLOW_GID in .env if yours isn't 1000 (see `id`).
+    user: "${FOCUSFLOW_UID:-1000}:${FOCUSFLOW_GID:-1000}"
     restart: unless-stopped
     depends_on:
       - redis
@@ -339,13 +343,13 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     volumes:
-      # Schedule storage (writable by the container user, see Dockerfile).
-      - focusflow-data:/app/data
+      # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
+      # not the file, so saves can replace it atomically.
+      - ./data:/app/data
       - ./static:/app/static:ro
 
 volumes:
   redis-data:
-  focusflow-data:
 ```
 
 Start it with:
@@ -354,10 +358,24 @@ Start it with:
 docker compose up -d
 ```
 
-- The server runs as the unprivileged `nobody` user (65534).
-- The schedule is kept on the `focusflow-data` volume at
-  `/app/data/schedule.json`, so it survives rebuilds and the admin page can
-  save it.
+- **Your schedule is `./data/schedule.json` on the Pi.** Put your own file
+  there, or edit it in place: the server notices changes within a second,
+  with no restart. Saves from the admin page write to the same file.
+- The server runs as your own user rather than root, so you can edit
+  `./data` without `sudo`. The default is uid/gid 1000, the first user on
+  Raspberry Pi OS. If `id` shows different numbers, set them in a `.env` file
+  next to `docker-compose.yml`:
+
+  ```bash
+  printf 'FOCUSFLOW_UID=%s\nFOCUSFLOW_GID=%s\n' "$(id -u)" "$(id -g)" > .env
+  ```
+
+  If `./data` is missing or owned by someone else, for example because Docker
+  created it as root, the server stops with a message saying so. Fix it with
+  `sudo chown -R "$(id -u):$(id -g)" data`.
+- The *folder* is mounted, not the file. That lets saves write a temporary
+  file and rename it into place, which can't be done on a single mounted
+  file.
 - `static/` is mounted read-only, so changes to the pages or sounds take
   effect without a rebuild.
 - To use a specific server timezone, add `TZ=Australia/Perth` (or your zone)
@@ -368,12 +386,23 @@ docker compose up -d
   `docker exec -it focusflow-redis redis-cli` to inspect it. (For the
   bare-metal setup above, Redis is published on `127.0.0.1` only.)
 
-**Upgrading from a version that mounted `./schedule.json`:** copy the
-schedule into the volume once:
+**Upgrading:**
 
-```bash
-docker compose cp schedule.json focusflow:/app/data/schedule.json
-```
+- **From 0.8.0 or earlier**, where `./schedule.json` was mounted directly:
+  move it into the folder.
+
+  ```bash
+  mv schedule.json data/
+  ```
+- **From 0.9.0**, where the schedule was on the `focusflow-data` volume:
+  either put your own file in `data/`, or copy the schedule out of the old
+  volume *before* updating. After updating, delete the old volume. Its name
+  starts with your folder name; `docker volume ls` shows it.
+
+  ```bash
+  docker compose cp focusflow:/app/data/schedule.json data/schedule.json
+  docker volume rm focusflow_focusflow-data
+  ```
 
 ### Systemd Service (Bare Metal)
 

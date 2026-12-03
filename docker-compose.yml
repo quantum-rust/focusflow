@@ -11,7 +11,9 @@ services:
   focusflow:
     build: .
     container_name: focusflow-server
-    user: 65534:65534
+    # Runs as your Pi user so ./data stays editable without sudo.
+    # Set FOCUSFLOW_UID / FOCUSFLOW_GID in .env if yours isn't 1000 (see `id`).
+    user: "${FOCUSFLOW_UID:-1000}:${FOCUSFLOW_GID:-1000}"
     restart: unless-stopped
     depends_on:
       - redis
@@ -22,10 +24,10 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     volumes:
-      # Schedule storage (writable by the container user, see Dockerfile).
-      - focusflow-data:/app/data
+      # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
+      # not the file, so saves can replace it atomically.
+      - ./data:/app/data
       - ./static:/app/static:ro
 
 volumes:
   redis-data:
-  focusflow-data:
