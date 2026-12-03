@@ -19,15 +19,15 @@ from config import (
     REDIS_HOST,
     REDIS_PORT,
     logger,
+    resolve_schedule_tz,
 )
 from state import (
     clear_task_flag,
     compute_person_state,
     flag_task_complete,
     flag_task_missed,
-    get_day_key,
+    get_day_key_for_tz,
     get_local_now_ms,
-    get_midnight_ms,
     redis_client,
     schedule_cache,
     write_schedule_atomic,
@@ -51,16 +51,13 @@ except Exception:
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
-
 @app.route("/")
 def index() -> Response:
     return send_from_directory("static", "index.html")
 
-
 @app.route("/admin")
 def admin() -> Response:
     return send_from_directory("static", "admin.html")
-
 
 @app.route("/api/schedule")
 def get_schedule() -> Response:
@@ -78,7 +75,6 @@ def get_schedule() -> Response:
     except (json.JSONDecodeError, OSError) as exc:
         logger.error("Failed to read schedule: %s", exc)
         return jsonify({"error": "Failed to read schedule"}), 500
-
 
 @app.route("/api/schedule", methods=["POST"])
 def save_schedule() -> Response:
@@ -100,7 +96,6 @@ def save_schedule() -> Response:
         logger.error("Failed to save schedule: %s", exc)
         return jsonify({"error": "Failed to save schedule"}), 500
 
-
 @app.route("/api/time")
 def get_time() -> Response:
     now = datetime.now(LOCAL_TZ)
@@ -110,20 +105,18 @@ def get_time() -> Response:
         "timezone": str(LOCAL_TZ),
     })
 
-
 @app.route("/api/state")
 def get_state() -> Response:
     now_ms = get_local_now_ms()
-    day_key = get_day_key(now_ms)
-    midnight_ms = get_midnight_ms(now_ms)
-
+    tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+    day_key = get_day_key_for_tz(now_ms, tz)
     schedules = schedule_cache.get_schedules()
 
     result: list[dict[str, Any]] = []
     for person_name, person_cfg in schedules.items():
         try:
             person_state = compute_person_state(
-                person_name, person_cfg, now_ms, day_key, midnight_ms,
+                person_name, person_cfg, now_ms, day_key, tz,
             )
             result.append(person_state)
         except Exception:
@@ -132,7 +125,6 @@ def get_state() -> Response:
             )
 
     return jsonify(result)
-
 
 @app.route("/api/task/resolve", methods=["POST"])
 def resolve_task() -> Response:
@@ -154,7 +146,8 @@ def resolve_task() -> Response:
             return jsonify({"error": "Invalid person or task name"}), 400
 
         now_ms = get_local_now_ms()
-        day_key = get_day_key(now_ms)
+        tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+        day_key = get_day_key_for_tz(now_ms, tz)
 
         if action == "complete":
             flag_task_complete(person, task, now_ms, day_key)
@@ -171,7 +164,6 @@ def resolve_task() -> Response:
     except Exception as exc:
         logger.error("Failed to resolve task: %s", exc)
         return jsonify({"error": "Failed to resolve task"}), 500
-
 
 @app.route("/api/task/clear", methods=["POST"])
 def clear_task() -> Response:
@@ -190,7 +182,8 @@ def clear_task() -> Response:
             return jsonify({"error": "Invalid person or task name"}), 400
 
         now_ms = get_local_now_ms()
-        day_key = get_day_key(now_ms)
+        tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+        day_key = get_day_key_for_tz(now_ms, tz)
         clear_task_flag(person, task, day_key)
 
         logger.info("Flag cleared for task '%s' on '%s'", task, person)
@@ -202,11 +195,9 @@ def clear_task() -> Response:
         logger.error("Failed to clear task: %s", exc)
         return jsonify({"error": "Failed to clear task"}), 500
 
-
 @app.route("/favicon.ico")
 def favicon() -> Response:
     return "", 204
-
 
 if __name__ == "__main__":
     if not os.path.exists(DEFAULT_SCHEDULE_FILE):

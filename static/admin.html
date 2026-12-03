@@ -42,6 +42,25 @@
 <div id="loading">Loading tasks...</div>
 <div id="admin-panel" style="display:none;">
   <div class="section">
+    <div class="section-title">Household Timezone</div>
+      <div class="form-row" style="grid-template-columns: 2fr 1fr;">
+        <select id="tz-select">
+          <option value="">— Select —</option>
+          <option>Asia/Singapore</option>
+          <option>Australia/Perth</option>
+          <option>Australia/Sydney</option>
+          <option>Europe/London</option>
+          <option>Europe/Dublin</option>
+          <option>America/New_York</option>
+          <option>America/Chicago</option>
+          <option>America/Los_Angeles</option>
+          <option>UTC</option>
+      </select>
+      <input type="text" id="tz-custom" placeholder="…or IANA name">
+    </div>
+    <small>Blank = use server timezone (<span id="tz-current"></span>)</small>
+  </div>
+  <div class="section">
     <div class="section-title">Active Tasks & Actions</div>
     <ul class="task-list" id="active-tasks"></ul>
   </div>
@@ -234,7 +253,46 @@
 
   loadState();
   setInterval(loadState, POLL_INTERVAL_MS);
+
+  // --- TIMEZONE CONTROL ---
+  async function loadTimezone() {
+    const res = await fetch('/api/schedule');
+    const sched = await res.json();
+    const tzName = sched.timezone || '';
+    document.getElementById('tz-custom').value = tzName;
+    
+    const select = document.getElementById('tz-select');
+    const options = Array.from(select.options).map(o => o.value);
+    select.value = options.includes(tzName) ? tzName : '';
+    
+    document.getElementById('tz-current').textContent = tzName || 'server default';
+  }
+
+  async function saveTimezone(value) {
+    const res = await fetch('/api/schedule');
+    const sched = await res.json();
+    if (value) sched.timezone = value; else delete sched.timezone;
+    
+    const post = await fetch('/api/schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sched),
+    });
+    
+    if (!post.ok) {
+      const err = await post.json();
+      alert('Save failed: ' + (err.details ? err.details.join('; ') : err.error));
+      loadTimezone();
+    }
+  }
+
+  document.getElementById('tz-select').addEventListener('change', e => saveTimezone(e.target.value));
+  document.getElementById('tz-custom').addEventListener('change', e => saveTimezone(e.target.value.trim() || null));
+
+  // Initial load
+  loadTimezone();  
 })();
 </script>
 </body>
 </html>
+ 

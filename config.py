@@ -13,8 +13,8 @@ from datetime import timezone as _utc
 # --- ENVIRONMENT VARIABLES ------------------------------------------------
 REDIS_HOST: str = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT: int = int(os.environ.get("REDIS_PORT", "6379"))
-# Renamed to match app.py expectations
 DEFAULT_SCHEDULE_FILE: str = os.environ.get("SCHEDULE_FILE", "schedule.json")
+# Celebration display duration (10 seconds)
 COMPLETE_EXPIRY_SECONDS: int = int(os.environ.get("COMPLETE_EXPIRY_SECONDS", "10"))
 DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86400"))
 
@@ -49,3 +49,19 @@ try:
 except Exception as exc:
     logger.warning("Could not determine local timezone (%s). Falling back to UTC.", exc)
     LOCAL_TZ = _utc.utc
+
+def resolve_schedule_tz(tz_name: str | None):
+    """Resolve the schedule-level timezone to a tzinfo.
+    
+    Order: schedule 'timezone' -> server LOCAL_TZ fallback.
+    """
+    from zoneinfo import ZoneInfo
+    if tz_name:
+        try:
+            return ZoneInfo(tz_name)
+        except Exception as exc:
+            logger.warning(
+                "Invalid schedule timezone %r (%s); using server zone.",
+                tz_name, exc,
+            )
+    return LOCAL_TZ

@@ -8,6 +8,18 @@ from typing import Any
 
 from config import HEX_COLOR_RE, SAFE_NAME_RE, SOUND_PATH_RE, TIME_RE, VALID_DAYS
 
+def _valid_tz(val) -> bool:
+    """Check if a timezone string is valid IANA."""
+    if val is None:
+        return True
+    if not isinstance(val, str):
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(val)
+        return True
+    except Exception:
+        return False
 
 def validate_schedule(data: Any) -> list[str]:
     """Validate a schedule payload before writing to disk."""
@@ -15,6 +27,11 @@ def validate_schedule(data: Any) -> list[str]:
 
     if not isinstance(data, dict):
         return ["Top-level object must be a JSON object."]
+
+    # Validate top-level timezone
+    tz_name = data.get("timezone")
+    if not _valid_tz(tz_name):
+        errors.append(f"Invalid top-level timezone: {tz_name!r}")
 
     schedules = data.get("schedules")
     if not isinstance(schedules, dict):
@@ -94,7 +111,6 @@ def validate_schedule(data: Any) -> list[str]:
                     )
 
     return errors
-
 
 def validate_safe_name(name: str | None) -> bool:
     """Check that a person or task name is safe for use in Redis keys."""
