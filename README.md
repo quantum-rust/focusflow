@@ -67,7 +67,7 @@ development.
 ### 2. Redis
 
 ```bash
-docker run -d --name focusflow-redis --restart unless-stopped -p 6379:6379 redis:7-alpine
+docker run -d --name focusflow-redis --restart unless-stopped -p 127.0.0.1:6379:6379 redis:7-alpine
 ```
 
 ### 3. Server
@@ -315,8 +315,8 @@ services:
     image: redis:7-alpine
     container_name: focusflow-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    # No published port: the server reaches Redis over the compose network.
+    # For a shell: docker exec -it focusflow-redis redis-cli
     volumes:
       - redis-data:/data
 
@@ -358,9 +358,10 @@ docker compose up -d
 - To use a specific server timezone, add `TZ=Australia/Perth` (or your zone)
   to `environment`. Otherwise the container uses UTC, and only the household
   timezone from the admin page applies.
-- Port 6379 is only needed to reach Redis from outside Docker. The server
-  connects over the compose network, so you can remove that `ports` entry to
-  keep Redis off your LAN.
+- Redis has no password and isn't published on the network: only the server
+  can reach it, over the compose network. Use
+  `docker exec -it focusflow-redis redis-cli` to inspect it. (For the
+  bare-metal setup above, Redis is published on `127.0.0.1` only.)
 
 **Upgrading from a version that mounted `./schedule.json`:** copy the
 schedule into the volume once:

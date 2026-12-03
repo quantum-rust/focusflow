@@ -41,6 +41,14 @@ def validate_schedule(data: Any) -> list[str]:
         if not isinstance(person_name, str) or not person_name.strip():
             errors.append(f"Invalid person name: {person_name!r}")
             continue
+        # Same rule as the task/mute endpoints, so every saved name can be
+        # resolved, and names can't carry HTML or script into the pages.
+        if not validate_safe_name(person_name):
+            errors.append(
+                f"Person name {person_name!r} may only contain letters, "
+                f"digits, spaces, underscores and hyphens."
+            )
+            continue
 
         if not isinstance(cfg, dict):
             errors.append(f"Config for '{person_name}' must be an object.")
@@ -79,6 +87,11 @@ def validate_schedule(data: Any) -> list[str]:
             if not isinstance(task_name, str) or not task_name.strip():
                 errors.append(
                     f"Task #{idx} for '{person_name}' has no 'task' name."
+                )
+            elif not validate_safe_name(task_name):
+                errors.append(
+                    f"Task name {task_name!r} for '{person_name}' may only "
+                    f"contain letters, digits, spaces, underscores and hyphens."
                 )
 
             start = task.get("start")

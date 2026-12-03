@@ -71,8 +71,10 @@
   <div class="section">
     <div class="section-title">Add Task</div>
     <form id="task-form" class="editor-form">
-      <input type="text" id="edit-person" placeholder="Person (e.g., Sam)" required>
-      <input type="text" id="edit-task" placeholder="Task Name" required>
+      <input type="text" id="edit-person" placeholder="Person (e.g., Sam)" required
+             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only">
+      <input type="text" id="edit-task" placeholder="Task Name" required
+             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only">
       <div class="form-row">
         <input type="time" id="edit-start" required>
         <input type="number" id="edit-duration" placeholder="Min" min="1" required>
@@ -153,32 +155,62 @@
       return;
     }
 
+    // Build with DOM nodes and textContent, never HTML strings, so names
+    // from the schedule can't inject markup or script.
     allTasks.forEach(t => {
       const li = document.createElement('li');
       li.className = 'task-item';
-      let statusHtml = `<span class="task-status status-${t.status}">${t.status.toUpperCase()}</span>`;
-      let actionsHtml = '';
+
+      const info = document.createElement('div');
+      info.className = 'task-info';
+      const name = document.createElement('div');
+      name.className = 'task-name';
+      name.textContent = `${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}`;
+      const meta = document.createElement('div');
+      meta.className = 'task-meta';
+      meta.textContent = `${t.start} (${t.duration}m) `;
+      const status = document.createElement('span');
+      status.className = `task-status status-${t.status}`;
+      status.textContent = t.status.toUpperCase();
+      meta.appendChild(status);
+      info.append(name, meta);
+
+      const actions = document.createElement('div');
+      const button = (label, cls, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn ${cls}`;
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      const note = (text, color) => {
+        const span = document.createElement('span');
+        span.style.color = color;
+        span.style.fontSize = '0.8rem';
+        span.textContent = text;
+        return span;
+      };
 
       if (t.status === 'active' || t.status === 'overtime') {
-        actionsHtml = '<div class="btn-group">'
-          + `<button class="btn btn-success" onclick="resolveTask('${t.person}', '${t.task}', 'complete')">Complete</button>`
-          + `<button class="btn btn-danger" onclick="resolveTask('${t.person}', '${t.task}', 'missed')">Missed</button>`
-          + '</div>';
+        const group = document.createElement('div');
+        group.className = 'btn-group';
+        group.append(
+          button('Complete', 'btn-success', () => resolveTask(t.person, t.task, 'complete')),
+          button('Missed', 'btn-danger', () => resolveTask(t.person, t.task, 'missed')),
+        );
+        actions.appendChild(group);
       } else if (t.status === 'missed') {
-        actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Clear Missed</button>`;
+        actions.appendChild(button('Clear Missed', 'btn-clear', () => clearFlag(t.person, t.task)));
       } else if (t.status === 'complete') {
-        actionsHtml = `<button class="btn btn-clear" onclick="clearFlag('${t.person}', '${t.task}')">Undo</button>`;
+        actions.appendChild(button('Undo', 'btn-clear', () => clearFlag(t.person, t.task)));
       } else if (t.status === 'done') {
-        actionsHtml = '<span style="color:green; font-size:0.8rem;">RESOLVED</span>';
+        actions.appendChild(note('RESOLVED', 'green'));
       } else {
-        actionsHtml = '<span style="color:#999; font-size:0.8rem;">Upcoming</span>';
+        actions.appendChild(note('Upcoming', '#999'));
       }
 
-      li.innerHTML = '<div class="task-info">'
-        + `<div class="task-name">${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}</div>`
-        + `<div class="task-meta">${t.start} (${t.duration}m) ${statusHtml}</div>`
-        + '</div>'
-        + `<div>${actionsHtml}</div>`;
+      li.append(info, actions);
       elActiveTasks.appendChild(li);
     });
   }
@@ -188,13 +220,13 @@
     data.forEach(p => {
       const div = document.createElement('div');
       div.className = 'mute-toggle';
-      const checked = p.muted ? 'checked' : '';
-      div.innerHTML = `
-        <label>
-          <input type="checkbox" data-person="${p.person}" ${checked}>
-          Mute sound for ${p.person.replace(/_/g, ' ')}
-        </label>
-      `;
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.person = p.person;
+      box.checked = p.muted === true;
+      label.append(box, ` Mute sound for ${p.person.replace(/_/g, ' ')}`);
+      div.appendChild(label);
       elMuteControls.appendChild(div);
     });
   }
@@ -252,11 +284,16 @@
     if (!sched.schedules[person]) sched.schedules[person] = {color:'#6d4aff', beeps:1, tasks:[]};
     sched.schedules[person].tasks.push({task, start, duration_min: duration, days});
 
-    await fetch('/api/schedule', {
+    const post = await fetch('/api/schedule', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(sched)
     });
+    if (!post.ok) {
+      const err = await post.json().catch(() => ({}));
+      alert('Save failed: ' + (err.details ? err.details.join('; ') : (err.error || `HTTP ${post.status}`)));
+      return;
+    }
     alert('Saved!');
     elTaskForm.reset();
     loadState();
