@@ -153,7 +153,7 @@ def resolve_task() -> Response:
         if action == "complete":
             flag_task_complete(person, task, now_ms, day_key)
         else:
-            flag_task_missed(person, task, now_ms)
+            flag_task_missed(person, task, now_ms, day_key)
 
         logger.info(
             "Task '%s' for '%s' flagged as %s", task, person, action,

@@ -124,13 +124,26 @@
     let allTasks = [];
     
     data.forEach(p => {
+      // The task in the kiosk's top slot (overtime, missed or complete).
+      // It must be listed here, or the parent has no way to resolve it.
+      if (p.attention_task) {
+        allTasks.push({
+          person: p.person,
+          task: p.attention_task.task,
+          start: p.attention_task.start,
+          duration: p.attention_task.duration_min,
+          status: p.attention_state,
+          start_ms: p.attention_task.start_ms,
+          end_ms: p.attention_task.end_ms
+        });
+      }
       if (p.active_task) {
         allTasks.push({
           person: p.person,
           task: p.active_task.task,
           start: p.active_task.start,
           duration: p.active_task.duration_min,
-          status: p.state,
+          status: 'active',
           start_ms: p.active_task.start_ms,
           end_ms: p.active_task.end_ms
         });

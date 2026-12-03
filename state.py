@@ -128,7 +128,10 @@ def compute_person_state(
 
     for task_def in tasks:
         task_name = task_def.get("task", "")
-        if task_name in done_tasks:
+        flag_data = redis_client.hgetall(flag_key_for(person_name, day_key, task_name))
+        # A completed task goes into the done set straight away, but keeps
+        # showing as COMPLETE (gold card, completion sound) while its flag lives.
+        if task_name in done_tasks and flag_data.get("status") != "complete":
             continue
 
         task_days = task_def.get("days")
@@ -155,9 +158,6 @@ def compute_person_state(
             current_state = "overtime"
         else:
             current_state = "idle"
-
-        flag_key = f"flag:{person_name}:{task_name}"
-        flag_data = redis_client.hgetall(flag_key)
 
         if flag_data:
             status = flag_data.get("status")
@@ -220,10 +220,19 @@ def set_person_muted(person: str, muted: bool) -> None:
         redis_client.srem(MUTED_KEY, person)
 
 
+def flag_key_for(person: str, day_key: str, task: str) -> str:
+    """Redis key for a task's complete/missed flag on a given day.
+
+    Scoped to the day so a flag set yesterday doesn't apply to today's
+    occurrence of the same task.
+    """
+    return f"flag:{person}:{day_key}:{task}"
+
+
 def flag_task_complete(
     person: str, task: str, now_ms: int, day_key: str,
 ) -> None:
-    flag_key = f"flag:{person}:{task}"
+    flag_key = flag_key_for(person, day_key, task)
     redis_client.hset(flag_key, mapping={
         "status": "complete",
         "created_at": now_ms,
@@ -234,15 +243,19 @@ def flag_task_complete(
     redis_client.sadd(done_key, task)
     redis_client.expire(done_key, DONE_SET_EXPIRY_SECONDS)
 
-def flag_task_missed(person: str, task: str, now_ms: int) -> None:
-    flag_key = f"flag:{person}:{task}"
+def flag_task_missed(
+    person: str, task: str, now_ms: int, day_key: str,
+) -> None:
+    flag_key = flag_key_for(person, day_key, task)
     redis_client.hset(flag_key, mapping={
         "status": "missed",
         "created_at": now_ms,
     })
+    # Stays until a parent clears it, or the day ends.
+    redis_client.expire(flag_key, DONE_SET_EXPIRY_SECONDS)
 
 def clear_task_flag(person: str, task: str, day_key: str) -> None:
-    flag_key = f"flag:{person}:{task}"
+    flag_key = flag_key_for(person, day_key, task)
     redis_client.delete(flag_key)
 
     done_key = f"done:{person}:{day_key}"

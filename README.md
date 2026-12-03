@@ -161,7 +161,7 @@ Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
 | **ACTIVE** | Person colour | The task is within its time window. A countdown is shown. |
 | **OVERTIME** | Person colour (red timer) | The time window has passed. The timer shows 0:00 in red until a parent resolves it. |
 | **COMPLETE** | Gold (#FFD700) | A parent confirmed it. Shown for `COMPLETE_EXPIRY_SECONDS` (default 10 s), then removed. |
-| **MISSED** | Red (#d32f2f, pulsing) | A parent flagged it as missed. Stays until a parent clears it. |
+| **MISSED** | Red (#d32f2f, pulsing) | A parent flagged it as missed. Stays until a parent clears it or the day ends. |
 | **DONE** | — | Server-only. The task is in the day's done set and won't appear again. Never shown on the display. |
 
 ### State Transitions
@@ -172,7 +172,7 @@ ACTIVE   → OVERTIME  (task window ends, no parent action)
 ACTIVE   → COMPLETE  (parent taps "Complete" on the admin page)
 ACTIVE   → MISSED    (parent taps "Missed" on the admin page)
 COMPLETE → DONE      (task is added to the done set when resolved; the card goes after COMPLETE_EXPIRY_SECONDS)
-MISSED   → IDLE      (parent taps "Clear Missed" on the admin page)
+MISSED   → OVERTIME  (parent taps "Clear Missed"; the task goes back to what its time window says)
 DONE     → (skipped for the rest of the day)
 ```
 

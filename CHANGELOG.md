@@ -20,12 +20,30 @@ versions may contain breaking changes).
   naming the folder and user. If the folder isn't writable, it warns that
   saves will fail.
 
+### Fixed
+- **Overdue tasks on the tablet couldn't be resolved from the admin page.**
+  The admin page listed only the active and upcoming tasks. It skipped the
+  task in the tablet's top slot (overtime, missed or complete), so a task
+  showing "Waiting for parent" had no buttons. It also labelled the active
+  task OVERTIME whenever another task was overdue. The admin page now lists
+  the top-slot task with the right buttons, and shows the active task as
+  ACTIVE.
+- **Missed flags carried over to later days.** They had no date and never
+  expired, so a task marked missed showed as MISSED on every later day, even
+  before its start time. Flags are now kept per day, and a missed flag
+  expires after 24 hours.
+- **The COMPLETE card and completion sound never appeared.** A completed task
+  was skipped as soon as it was added to the day's done set. It now shows as
+  COMPLETE for `COMPLETE_EXPIRY_SECONDS`, then disappears.
+
 ### Upgrading
 From 0.9.0, copy the schedule out of the old volume before updating, or put
 your own file in `data/`:
 `docker compose cp focusflow:/app/data/schedule.json data/schedule.json`,
 then delete the `focusflow-data` volume. A `COPY schedule.json` line added
 to the Dockerfile is not needed and should be removed.
+Existing complete/missed flags use the old key format and are ignored after
+the update; set any still-needed Missed flags again.
 
 ## [0.9.0] — 2026-12-03 (Security fixes)
 
