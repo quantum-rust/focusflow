@@ -1,0 +1,26 @@
+// Zed tasks for the FocusFlow kiosk app. Run with "task: spawn" (alt-shift-t).
+[
+  {
+    "label": "Kiosk: build APK",
+    "command": "./android/build.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false
+  },
+  {
+    "label": "Kiosk: install on tablet and launch",
+    "command": "adb install -r android/focusflow-kiosk.apk && adb shell am start -n com.focusflow.kiosk/.MainActivity",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Kiosk: tablet logs",
+    "command": "adb logcat -s FocusFlowKiosk chromium",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "allow_concurrent_runs": false
+  },
+  {
+    "label": "Kiosk: reload page on tablet",
+    "command": "adb shell am force-stop com.focusflow.kiosk && adb shell am start -n com.focusflow.kiosk/.MainActivity",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]

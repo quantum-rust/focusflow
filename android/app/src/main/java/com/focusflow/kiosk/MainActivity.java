@@ -1,0 +1,225 @@
+package com.focusflow.kiosk;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Color;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.window.OnBackInvokedDispatcher;
+import android.widget.FrameLayout;
+
+/**
+ * Full-screen kiosk that shows the FocusFlow display page.
+ *
+ * - JavaScript and localStorage are on (kiosk.js needs both).
+ * - Sound plays without a tap: media autoplay needs no user gesture.
+ * - If the server can't be reached, a holding screen shows and the page
+ *   is retried every few seconds until the Pi answers.
+ */
+public class MainActivity extends Activity {
+
+    private static final String TAG = "FocusFlowKiosk";
+    private static final String KIOSK_URL = BuildConfig.KIOSK_URL;
+    private static final long RETRY_DELAY_MS = 10_000;
+
+    private static final String OFFLINE_HTML =
+            "<html><body style='margin:0;background:#000;color:#666;"
+            + "font-family:sans-serif;display:flex;align-items:center;"
+            + "justify-content:center;height:100vh;font-size:4vw'>"
+            + "Connecting to FocusFlow&hellip;</body></html>";
+
+    private FrameLayout root;
+    private WebView webView;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable reload = () -> {
+        if (webView != null) webView.loadUrl(KIOSK_URL);
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        // Hardware volume keys control media volume, which the page's sounds use.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        setContentView(root);
+
+        // Swallow Back on Android 13+ (predictive-back path).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { });
+        }
+
+        createWebView();
+        webView.loadUrl(KIOSK_URL);
+        hideSystemUi();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void createWebView() {
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.BLACK);
+
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);                    // localStorage
+        s.setMediaPlaybackRequiresUserGesture(false);    // sounds play unprompted
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setHapticFeedbackEnabled(false);
+        webView.setLongClickable(false);
+        webView.setOnLongClickListener(v -> true);       // no text-select popups
+
+        webView.setWebViewClient(new KioskClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.d(TAG, "console: " + m.message()
+                        + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showOfflineAndRetry(String reason) {
+        Log.w(TAG, "Page load failed (" + reason + "); retrying in "
+                + RETRY_DELAY_MS / 1000 + "s");
+        webView.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "utf-8", null);
+        handler.removeCallbacks(reload);
+        handler.postDelayed(reload, RETRY_DELAY_MS);
+    }
+
+    private class KioskClient extends WebViewClient {
+        // On API 23+ the default newer onReceivedError forwards main-frame
+        // errors here, so this one override covers every Android version.
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onReceivedError(WebView view, int code, String desc, String url) {
+            showOfflineAndRetry(desc);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest req,
+                                        WebResourceResponse resp) {
+            if (req.isForMainFrame() && resp.getStatusCode() >= 500) {
+                showOfflineAndRetry("HTTP " + resp.getStatusCode());
+            }
+        }
+
+        // If the WebView renderer crashes, rebuild it rather than letting the
+        // whole app die.
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            Log.e(TAG, "WebView renderer gone; recreating");
+            root.removeView(view);
+            view.destroy();
+            if (view == webView) {
+                createWebView();
+                webView.loadUrl(KIOSK_URL);
+            }
+            return true;
+        }
+    }
+
+    // --- Full screen -------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    private void hideSystemUi() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
+    }
+
+    // --- Lifecycle ---------------------------------------------------------
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+        }
+        hideSystemUi();
+    }
+
+    @Override
+    protected void onPause() {
+        if (webView != null) {
+            webView.onPause();
+            webView.pauseTimers();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (webView != null) {
+            root.removeView(webView);
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    // Kiosk: Back does nothing (Android 12 and older).
+    @Override
+    @SuppressLint("MissingSuperCall")
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() { }
+}

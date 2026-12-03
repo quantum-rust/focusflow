@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+def kioskUrl = project.findProperty('kioskUrl') ?: 'http://pihole.local.lan:8080'
+
+android {
+    namespace 'com.focusflow.kiosk'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.focusflow.kiosk'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        buildConfigField 'String', 'KIOSK_URL', "\"${kioskUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
