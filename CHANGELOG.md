@@ -1,82 +1,136 @@
 # Changelog
 
-All notable changes to FocusFlow will be documented in this file.
+All notable changes to FocusFlow are documented in this file.
 
-## [0.8.0] — 2026-10-06 (Stable Release)
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor
+versions may contain breaking changes).
 
-### 🔄 Major Architectural Changes
-
-#### Rebase & Consolidation
-- **Project Rebase**: The codebase has been rebased from a fragmented development history into a single, coherent release. Previous incremental patches (timezone fixes, import corrections, syntax repairs) have been merged into a unified source tree.
-- **Dependency Cleanup**: Resolved circular import issues (`config.py` vs `state.py`) and standardized constant naming (`DEFAULT_SCHEDULE_FILE`).
-- **Static Path Normalization**: Unified Flask `static_url_path` configuration to ensure consistent asset delivery (`/js/kiosk.js`, `/static/...`).
-
-#### Dual-Slot Rendering Model (Breaking Change)
-- **New State Structure**: The `/api/state` endpoint now returns two distinct task slots per person:
-  - `attention_task`: The highest-priority stuck task (OVERTIME, MISSED, or pending COMPLETE).
-  - `active_task`: The currently active task within its time window.
-- **Visual Overhaul**: The kiosk no longer uses a FIFO queue. Instead:
-  - **Top Slot**: Displays the `attention_task` (e.g., "SHOWER - Waiting for parent" in red) to enforce accountability.
-  - **Bottom Slot**: Displays the `active_task` (e.g., "DINNER - 5 min remaining") so live tasks are never masked by overdue ones.
-- **Behavioral Impact**: Overdue tasks no longer block the display of subsequent active tasks. The parent must resolve the `attention_task` manually; the system does not auto-clear it.
-
-### ✨ New Features
-
-- **Offline Fallback**: Kiosk now caches the last known state in `localStorage`. If the network drops, the display persists with the last valid data instead of showing a blank screen.
-- **Per-Person Sound Muting**: Added a toggle in the Admin panel to mute activation/completion sounds for specific individuals (stored in `localStorage`).
-- **Gentle Empty State**: When no tasks are active and none are upcoming, the idle screen displays "Enjoy your free time today!" instead of a blank schedule.
-- **Dynamic Timezone Support**: Server now detects the system timezone (or `TZ` env var) automatically, removing the hardcoded UTC+8 offset. Kiosk renders time in the device's local format while calculating logic in server epoch time.
-
-### 🐛 Bug Fixes
-
-- **Syntax Errors**: Fixed missing closing parenthesis in `playAscendingTone()` that caused the entire kiosk script to fail parsing.
-- **Import Mismatches**: Corrected `DEFAULT_SCHEDULE_FILE` vs `SCHEDULE_FILE` naming conflicts between `config.py` and `state.py`.
-- **Audio Logic**: Fixed mute detection to use the `person` name directly rather than parsing sound paths, ensuring the mute toggle actually works.
-- **Render Loop**: Fixed `renderIdle` logic to correctly handle empty schedules without throwing undefined errors.
-
-### 🛠️ Technical Improvements
-
-- **Modularization**: Split server logic into `config.py`, `validation.py`, `state.py`, and `app.py` for better testability.
-- **Validation**: Enhanced `validation.py` to strictly check schedule payloads before writing to disk.
-- **Atomic Writes**: Schedule saves now use `os.replace` (write-to-temp then rename) to prevent corruption on crash.
-- **Redis Persistence**: Tasks flags and `done` sets now expire correctly (2 mins for `COMPLETE`, 24h for `DONE` sets).
-
----
-
-## [0.7.0] — 2026-09-28 (Development Pre-Rebase)
+## [Unreleased]
 
 ### Added
-- Basic multi-person support with per-person colors and beep counts.
-- Day-of-week filtering for tasks.
-- Dynamic horizontal layout for active tasks.
-- COMPLETE state (gold card) for parent-confirmed tasks.
+- **Android kiosk app** (`android/`): a full-screen WebView app for the tablet
+  that opens the display page, plays sounds without a tap, keeps the screen on,
+  retries while the server is unreachable, and can be set as the Home app so it
+  starts on boot. It is built in Docker (`android/build.sh`) and versioned
+  separately (app `1.0`).
+- **Zed tasks** (`.zed/tasks.json`) to build the app, install it over adb, view
+  the tablet's logs and restart it.
+- **Household timezone**: an optional top-level `timezone` (IANA name) in
+  `schedule.json`, set from a new picker on the admin page. If it's unset or
+  invalid, the server's timezone is used.
+- `POST /api/mute` endpoint, and a `muted` flag for each person in `/api/state`.
 
 ### Changed
-- Removed DONE state entirely — system always reverts to IDLE after COMPLETE display.
-- Updated schedule format to support per-person configuration.
+- Task start times are now worked out for each day in the household timezone,
+  so they stay correct across daylight-saving changes.
+- **Docker** (breaking for existing installs):
+  - The server image is now `python:3.12-alpine` and runs as `nobody` (65534).
+  - The schedule is now stored at `/app/data/schedule.json` on the
+    `focusflow-data` volume (`SCHEDULE_FILE`), instead of a bind-mounted
+    `./schedule.json`.
+  - `static/` is mounted read-only.
+  - The obsolete compose `version` key is removed.
+- `schedule.json` is no longer in the repository (it is personal and
+  gitignored).
 
 ### Fixed
-- Multiple task flags overwriting each other.
-- Stale COMPLETE cards lingering after expiry.
+- **Mute toggle had no effect.** It was saved in the admin phone's browser
+  storage but read from the tablet's, so the setting never reached the tablet.
+  It is now stored on the server, in Redis.
+- **Named timezones fell back to UTC in the alpine image**, which has no
+  timezone data. Added the `tzdata` package.
+- **Schedule saves failed in Docker.** The non-root user could not write the
+  temporary file, and a single bind-mounted file can't be atomically replaced.
 
----
+### Upgrading
+Copy your existing schedule into the new volume once:
+`docker compose cp schedule.json focusflow:/app/data/schedule.json`.
+Mute settings must be set again from the admin page.
+
+## [0.8.0] — 2026-10-06
+
+### Changed
+- **Two-slot display (breaking)**: `/api/state` now returns two task slots for
+  each person instead of a queue:
+  - `attention_task`: the earliest task that needs a parent: overtime, missed,
+    or just completed. It shows in the top slot.
+  - `active_task`: the task currently in its time window. It shows in the
+    bottom slot, so an overdue task never hides the live one.
+
+  The parent must resolve the attention task; it never clears itself.
+- **Timezone**: the server now detects its timezone (system zone, or the `TZ`
+  environment variable) instead of the hard-coded UTC+8. The tablet shows times
+  in its own format, but all timing decisions use the server's clock.
+- **Module split**: server code moved into `config.py`, `validation.py`,
+  `state.py` and `app.py`. A circular import between `config.py` and `state.py`
+  is fixed, and the schedule file constant is now `DEFAULT_SCHEDULE_FILE`
+  everywhere.
+- **Static files** are served from the site root (`/js/kiosk.js`,
+  `/sounds/...`).
+- **History**: the earlier patch history was consolidated into this release.
+
+### Added
+- **Offline fallback**: the tablet keeps the last known state in browser
+  storage and keeps showing it if the network drops.
+- **Per-person mute toggle** on the admin page. It was stored in browser
+  storage, which turned out not to work; fixed in Unreleased.
+- **Friendlier empty state**: the idle screen shows "Enjoy your free time
+  today!" when nothing is active or upcoming.
+- **Stricter checks**: schedule saves are fully validated before writing.
+- **Safer saves**: the schedule is written to a temporary file and then
+  renamed into place (`os.replace`), so a crash can't corrupt it.
+
+### Fixed
+- A missing parenthesis in `playAscendingTone()` stopped the whole tablet
+  script from loading.
+- `DEFAULT_SCHEDULE_FILE` / `SCHEDULE_FILE` naming mismatch between modules.
+- The mute check now uses the person's name instead of parsing sound paths.
+- The idle screen no longer throws errors with an empty schedule.
+- Redis keys now expire correctly: completion flags after
+  `COMPLETE_EXPIRY_SECONDS` (default 10 s), and each day's done set after 24 h.
+
+## [0.7.0] — 2026-08-25
+
+### Added
+- Support for several people, each with their own colour and beep count.
+- Tasks can be limited to certain days of the week.
+- Active tasks are laid out side by side, resizing to fit.
+- COMPLETE state (gold card) for tasks the parent has confirmed.
+- Docker support and custom media sounds.
+
+### Changed
+- DONE is no longer a state shown on the display. After the COMPLETE card
+  expires, the display returns to IDLE. Finished tasks are tracked in a
+  per-day done set on the server.
+- New schedule format with settings for each person.
+
+### Fixed
+- Flags for different tasks overwrote each other.
+- COMPLETE cards stayed on screen after they expired.
 
 ## [0.6.0] — 2026-08-20
 
 ### Added
-- Admin Page (`static/admin.html`)
-- Multi-Person Support
-- Audio Cues
-- Idle Screen Schedule
+- Admin page (`static/admin.html`).
+- Support for several people.
+- Sound cues.
+- Upcoming schedule on the idle screen.
 
 ### Changed
-- No Auto-Resolution: Tasks remain in OVERTIME until parent resolves.
+- Tasks are never resolved automatically: they stay OVERTIME until a parent
+  resolves them.
 
----
-
-## [0.5.0] — 2026-08-15
+## [0.5.0] — 2026-08-16
 
 ### Added
-- Basic IDLE, ACTIVE, DONE, and MISSED states.
-- Timezone-independent logic using epoch milliseconds.
-- Flask server serving static kiosk page.
+- IDLE, ACTIVE, DONE and MISSED states.
+- All timing uses epoch milliseconds, so it doesn't depend on any device's
+  timezone setting.
+- Flask server serving the display page.
+
+[Unreleased]: https://codeberg.org/denisotoole/focusflow/compare/v0.8.0...devel
+[0.8.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.7.0...v0.8.0
+[0.7.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.6.0...v0.7.0
+[0.6.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.5.0...v0.6.0
+[0.5.0]: https://codeberg.org/denisotoole/focusflow/src/tag/v0.5.0

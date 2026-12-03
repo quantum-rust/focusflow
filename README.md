@@ -1,86 +1,119 @@
 # FocusFlow
 
-A non-interactive, kiosk-mode task display system designed to externalize routine reminders for families managing ADHD and behavioural challenges. The system removes the parent from confrontation loops by acting as a neutral, environmental scaffold.
+**Version 0.8.0** (unreleased changes are listed in [CHANGELOG.md](CHANGELOG.md))
+
+FocusFlow is a kiosk display that shows children their routine tasks, so the
+reminders come from the screen instead of from a parent. It is designed for
+families managing ADHD and behavioural challenges. Because the screen gives
+the reminder, the parent isn't drawn into arguments about it: the display acts
+as neutral background structure.
 
 ## Architecture
 
-- **Server**: Modular Python Flask server with Redis persistence, running on a Single Board Computer (SBC)
-- **Redis**: Containerised Redis instance (Alpine-based) for state storage
-- **Kiosk Display**: Static HTML/CSS/JS page served to an Android tablet (LineageOS) in kiosk mode
-- **Admin Page**: Mobile-first web interface for parents to confirm task completion, flag missed tasks, and edit schedules
-- **State**: All time computations use raw epoch milliseconds with a forced UTC+8 offset, ensuring consistency regardless of device system time
-- **Caching**: Schedule is cached in memory with mtime-based invalidation, eliminating per-request disk I/O
+- **Server**: a Python Flask server that keeps its state in Redis. It runs on
+  a single-board computer such as a Raspberry Pi.
+- **Redis**: a Redis container (Alpine-based) that stores task flags, finished
+  tasks and mute settings.
+- **Kiosk display**: an HTML/CSS/JS page shown full screen on an Android tablet
+  (LineageOS) by the FocusFlow kiosk app in [`android/`](android/).
+- **Admin page**: a phone-friendly page where parents confirm tasks, flag
+  missed ones, mute sounds, set the household timezone and edit the schedule.
+- **Time**: all timing uses epoch milliseconds from the server's clock. Task
+  times are worked out in the household timezone, so the result doesn't depend
+  on any device's clock or timezone setting.
+- **Caching**: the schedule is kept in memory and only reloaded from disk when
+  the file changes.
 
 ## File Structure
 
+```text
 focusflow/
 ├── app.py                  # Flask app, routes, entry point
-├── config.py               # Environment variables, constants, regex, logging
+├── config.py               # Environment variables, constants, regex, logging, timezone
 ├── validation.py           # Schedule and input validation
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
-├── schedule.json           # Family schedule configuration
 ├── requirements.txt        # Python dependencies
-├── docker-compose.yml      # Orchestration for Redis + Server
-├── Dockerfile              # Container definition for the server
-└── static/
-    ├── index.html          # Kiosk display (tablet)
-    ├── admin.html          # Admin interface (phone)
-    ├── css/
-    │   ├── kiosk.css       # Kiosk stylesheet
-    │   └── admin.css       # Admin stylesheet
-    └── js/
-        ├── kiosk.js        # Kiosk client logic (audio, time sync, rendering)
-        └── admin.js        # Admin client logic (form handling, API calls)
+├── docker-compose.yml      # Redis + server
+├── Dockerfile              # Server container
+├── CHANGELOG.md
+├── static/
+│   ├── index.html          # Kiosk display (tablet), styles inline
+│   ├── admin.html          # Admin page (phone), styles and script inline
+│   ├── js/
+│   │   ├── kiosk.js        # Kiosk logic (sound, time sync, rendering)
+│   │   └── admin.js        # Not currently loaded (admin.html has its own script)
+│   ├── css/                # kiosk.css, admin.css (not currently loaded by the pages)
+│   └── sounds/             # Media files for activation/completion sounds
+├── android/                # Android kiosk app (see android/README.md)
+└── .zed/tasks.json         # Zed tasks: build/install the kiosk app, tablet logs
+```
+
+`schedule.json` is personal and not in the repository. The server creates an
+empty one on first start. In Docker it's stored at `/app/data/schedule.json`.
 
 ## Setup
+
+Docker Compose is the recommended way to run FocusFlow (see
+[Deployment](#deployment)). The steps below run the server directly, for
+development.
 
 ### 1. Prerequisites
 
 - Python 3.10+
 - Docker (for the Redis container)
-- Flask and redis-py (pip install -r requirements.txt)
+- Python packages: Flask, redis-py, tzlocal, tzdata
+  (`pip install -r requirements.txt`)
 
-### 2. Redis (Containerised)
+### 2. Redis
 
-Run the official Redis image in a lightweight container:
-
-docker run -d \
-  --name focusflow-redis \
-  --restart unless-stopped \
-  -p 6379:6379 \
-  redis:7-alpine
-
-Alternatively, use the provided docker-compose.yml (recommended).
+```bash
+docker run -d --name focusflow-redis --restart unless-stopped -p 6379:6379 redis:7-alpine
+```
 
 ### 3. Server
 
+```bash
 pip install -r requirements.txt
 python app.py
+```
 
-Server runs on 0.0.0.0:8080. Set FLASK_DEBUG=1 to enable Flask's debug mode for development.
+The server listens on `0.0.0.0:8080`. Set `FLASK_DEBUG=1` to turn on Flask's
+debug mode.
 
-### 4. Kiosk Display (Tablet)
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis connection |
+| `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`) | Schedule location |
+| `TZ` | system zone (UTC in Docker) | Server timezone, used when no household timezone is set |
+| `COMPLETE_EXPIRY_SECONDS` | `10` | How long the gold COMPLETE card is shown |
+| `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
 
-Open http://<server-ip>:8080 on the tablet. Configure the device in kiosk mode using Fully Kiosk Browser, Bromite, or a WebView wrapper with:
+### 4. Kiosk display (tablet)
 
-- Fullscreen enabled
-- Navigation bar disabled
-- Screen always on
-- No tab switching
+Install the FocusFlow kiosk app from [`android/`](android/README.md). It opens
+`http://pihole.local.lan:8080` full screen, keeps the screen on, plays sounds
+without needing a tap, and can be set as the tablet's Home app so it starts on
+boot.
 
-### 5. Admin Page (Phone)
+Any kiosk browser that can autoplay sound also works: point it at
+`http://<server-ip>:8080`.
 
-Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshes every 5 seconds.
+### 5. Admin page (phone)
+
+Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
+5 seconds.
 
 ## Schedule Configuration (schedule.json)
 
+```json
 {
+  "timezone": "Australia/Perth",
   "schedules": {
     "Family": {
       "color": "#6d4aff",
       "beeps": 5,
-      "sound": "sounds/family_alert.mp3",
-      "complete_sound": "sounds/celebrate.mp3",
+      "sound": "sounds/rooster.mp3",
+      "complete_sound": "sounds/tada.mp3",
       "tasks": [
         {
           "task": "WAKE UP",
@@ -92,21 +125,24 @@ Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshe
     }
   }
 }
+```
 
 ### Fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| color | string | Hex colour (#RRGGBB) for the person's task cards on the kiosk |
-| beeps | integer | Number of audio beeps played when a task becomes active (identifies person audibly) |
-| sound | string (optional) | Relative path to a media file (.mp3/.wav/.ogg) played on activation. Falls back to beeps if missing. |
-| complete_sound | string (optional) | Relative path to a media file played on completion. Falls back to ascending chime if missing. |
-| tasks[].task | string | Task name displayed on the card |
-| tasks[].start | string | Start time in 24-hour format (HH:MM) |
-| tasks[].duration_min | integer | Duration in minutes (must be positive) |
-| tasks[].days | string[] | Array of lowercase day abbreviations (mon, tue, wed, thu, fri, sat, sun). Omit for "all days". |
+| timezone | string (optional) | Household timezone as an IANA name (e.g. `Australia/Perth`). Task times use this zone. If omitted, the server's timezone is used. Can be set from the admin page. |
+| color | string | Hex colour (`#RRGGBB`) for the person's task cards |
+| beeps | integer | Number of beeps played when a task starts, so you can hear whose task it is |
+| sound | string (optional) | Path to a media file (`.mp3`/`.wav`/`.ogg`) under `static/` played when a task starts. If it's missing, the beeps play instead. |
+| complete_sound | string (optional) | Media file played when a task is completed. If it's missing, a rising chime plays instead. |
+| tasks[].task | string | Task name shown on the card |
+| tasks[].start | string | Start time, 24-hour `HH:MM` |
+| tasks[].duration_min | integer | Duration in minutes (positive) |
+| tasks[].days | string[] (optional) | Days the task runs (`mon`…`sun`). Omit for every day. |
 
-> **Note**: The server validates all schedule fields on POST /api/schedule. Invalid payloads are rejected with a 400 response and a list of validation errors.
+> **Note**: `POST /api/schedule` checks every field and rejects an invalid
+> schedule with a 400 response and a list of errors.
 
 ## State Machine
 
@@ -114,107 +150,149 @@ Open http://<server-ip>:8080/admin on the parent's phone. The page auto-refreshe
 
 | State | Colour | Behaviour |
 |-------|--------|-----------|
-| **IDLE** | — | Clock display. Shows next 4 upcoming tasks across all persons. |
-| **ACTIVE** | Person colour | Task is within its time window. Countdown timer shown. |
-| **OVERTIME** | Person colour (red timer) | Task window has elapsed. Timer shows 0:00 in red. Remains until parent resolves. |
-| **COMPLETE** | Gold (#FFD700) | Parent confirmed completion. Shown for the duration of COMPLETE_EXPIRY_SECONDS (default 10s), then task is removed from the queue. |
-| **MISSED** | Red (#d32f2f, pulsing) | Parent flagged task as missed. Persists until parent clears it. |
-| **DONE** | — | Internal server state. Task is permanently resolved for the day via the done: set. Not displayed. |
+| **IDLE** | — | Clock display. Shows the next 4 upcoming tasks across all people. |
+| **ACTIVE** | Person colour | The task is within its time window. A countdown is shown. |
+| **OVERTIME** | Person colour (red timer) | The time window has passed. The timer shows 0:00 in red until a parent resolves it. |
+| **COMPLETE** | Gold (#FFD700) | A parent confirmed it. Shown for `COMPLETE_EXPIRY_SECONDS` (default 10 s), then removed. |
+| **MISSED** | Red (#d32f2f, pulsing) | A parent flagged it as missed. Stays until a parent clears it. |
+| **DONE** | — | Server-only. The task is in the day's done set and won't appear again. Never shown on the display. |
 
 ### State Transitions
 
-IDLE → ACTIVE        (task window starts)
-ACTIVE → OVERTIME     (task window ends, no parent action)
-ACTIVE → COMPLETE     (parent taps "Complete" on admin page)
-ACTIVE → MISSED       (parent taps "Missed" on admin page)
-COMPLETE → DONE       (after COMPLETE_EXPIRY_SECONDS, task added to done: set at resolve time)
-MISSED → IDLE         (parent taps "Clear Missed" on admin page)
-DONE → (task skipped in compute_person_state for the rest of the day)
+```text
+IDLE     → ACTIVE    (task window starts)
+ACTIVE   → OVERTIME  (task window ends, no parent action)
+ACTIVE   → COMPLETE  (parent taps "Complete" on the admin page)
+ACTIVE   → MISSED    (parent taps "Missed" on the admin page)
+COMPLETE → DONE      (task is added to the done set when resolved; the card goes after COMPLETE_EXPIRY_SECONDS)
+MISSED   → IDLE      (parent taps "Clear Missed" on the admin page)
+DONE     → (skipped for the rest of the day)
+```
 
 ### No Auto-Resolution Principle
 
-Tasks never auto-complete. Once a task's time window ends, it enters OVERTIME and stays there indefinitely until a parent explicitly confirms completion or flags it as missed. This enforces parental accountability and prevents the child from "waiting out" a task.
+Tasks never complete on their own. When a task's time window ends, it goes to
+OVERTIME and stays there until a parent confirms it or flags it as missed.
+This keeps the parent responsible for resolving tasks, and stops a child from
+just waiting a task out.
+
+## Kiosk Layout
+
+Each person gets a column on the display when:
+
+- they have a task that needs a parent (OVERTIME, MISSED or COMPLETE) or is
+  ACTIVE, or
+- their next task starts within 90 minutes.
+
+All visible columns are the same width. Each column contains:
+
+1. **Name banner**
+2. **Attention card** (`attention_task`): the earliest task needing a parent:
+   OVERTIME, MISSED, or just COMPLETE.
+3. **Active card** (`active_task`): the task currently in its time window,
+   shown below the attention card so an overdue task never hides the live one.
+4. **Up to 2 upcoming tasks**, the soonest first.
+
+If no column is visible, the idle clock shows the next 4 tasks across
+everyone. If there are none, it shows "Enjoy your free time today!".
+
+If the server can't be reached, the display keeps showing the last state it
+received (saved in the tablet's browser storage). After 3 failed requests in a
+row, a reconnecting overlay appears.
 
 ## API Endpoints
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | / | GET | Kiosk display page |
-| /admin | GET | Admin interface page |
-| /api/schedule | GET | Returns current schedule JSON |
-| /api/schedule | POST | Saves updated schedule JSON (validated) |
-| /api/time | GET | Returns server time (for clock sync) |
-| /api/state | GET | Returns fully computed state for all persons |
-| /api/task/resolve | POST | Marks a task as complete or missed |
+| /admin | GET | Admin page |
+| /api/schedule | GET | Returns the current schedule JSON |
+| /api/schedule | POST | Saves an updated schedule (validated) |
+| /api/time | GET | Server time (`iso`, `timestamp`, `timezone`) for clock sync |
+| /api/state | GET | Current state for every person (including `muted`) |
+| /api/task/resolve | POST | Marks a task complete or missed |
 | /api/task/clear | POST | Clears a flag (undo complete or clear missed) |
+| /api/mute | POST | Mutes or unmutes a person's sounds |
 
 ### Resolve Task
 
+```http
 POST /api/task/resolve
-{
-  "person": "Billy",
-  "task": "SHOWER",
-  "action": "complete"
-}
+{"person": "Billy", "task": "SHOWER", "action": "complete"}
+```
 
-action can be "complete" or "missed".
+`action` is `"complete"` or `"missed"`.
 
-When action is "complete", the task is immediately added to the day's done: set so it will not reappear after the display flag expires. The flag TTL only controls how long the gold COMPLETE card is visible.
+On `"complete"`, the task is added to the day's done set straight away, so it
+won't come back after the gold card disappears. The flag's expiry time only
+controls how long the gold card is shown.
 
 ### Clear Task Flag
 
+```http
 POST /api/task/clear
-{
-  "person": "Billy",
-  "task": "SHOWER"
-}
+{"person": "Billy", "task": "SHOWER"}
+```
 
-Also removes the task from the done: set, returning it to its time-based state (active or overtime).
+This also removes the task from the done set, so it goes back to whatever its
+time window says (active or overtime).
+
+### Mute
+
+```http
+POST /api/mute
+{"person": "Billy", "muted": true}
+```
+
+Mute settings are stored in Redis, so a toggle on the phone takes effect on
+the tablet within a second.
 
 ### Server-Side Validation
 
-The POST /api/schedule endpoint validates all fields before writing to disk. The following constraints are enforced:
+- `timezone` (if present) must be a valid IANA timezone name
+- `color` must be a `#RRGGBB` hex colour
+- `beeps` must be an integer from 0 to 20
+- `sound` and `complete_sound` (if present) must be plain relative paths
+  ending in `.mp3`, `.wav` or `.ogg`
+- `start` must be 24-hour `HH:MM`
+- `duration_min` must be a positive integer
+- `days` (if present) must be a non-empty list of valid day abbreviations
+- Person and task names sent to `/api/task/*` and `/api/mute` may only contain
+  letters, digits, spaces, underscores and hyphens
 
-- color must match #RRGGBB hex format
-- beeps must be an integer between 0 and 20
-- sound and complete_sound (if present) must match safe relative paths ending in .mp3, .wav, or .ogg
-- start must match HH:MM 24-hour format
-- duration_min must be a positive integer
-- days (if present) must be a non-empty array of valid day abbreviations
-- Person and task names in POST /api/task/resolve and POST /api/task/clear are restricted to alphanumeric characters, spaces, underscores, and hyphens
-
-Schedule writes are atomic (write-to-temp then rename) to prevent corruption on crash.
-
-## Column Visibility
-
-A person's column appears on the kiosk when:
-
-- They have a task that is currently ACTIVE, OVERTIME, COMPLETE, or MISSED
-- OR they have a task starting within the next 90 minutes
-
-All visible columns share equal width. Each column contains:
-
-1. Person heading (name banner)
-2. Main task card (active/complete/missed)
-3. Next 2 upcoming tasks (stacked, nearest at top)
+The schedule is written to a temporary file in the same folder and then
+renamed into place, so a crash can't leave a half-written file.
 
 ## Audio Cues
 
-Each person has a configurable beeps value. When a task becomes active, the kiosk plays the corresponding number of beeps to identify the person audibly. This allows the child to identify whose task triggered without seeing the screen.
+When a task starts, the display plays the person's `sound`, or their number
+of `beeps` if there's no sound file. This lets a child tell whose task started
+without looking at the screen. When a parent marks a task complete, it plays
+`complete_sound`, or a rising chime.
 
-Custom audio files can replace the default beeps and chimes. Place files in static/sounds/ and reference them via the sound and complete_sound fields in schedule.json. Supported formats: .mp3, .wav, .ogg. If a file is missing or fails to play, the system automatically falls back to synthesized tones.
+Put media files in `static/sounds/` and refer to them as `sounds/<file>` in
+the schedule. If a file is missing or won't play, synthesised tones are used
+instead.
 
-The AudioContext is lazily initialised on first user interaction (to comply with browser autoplay policies) and automatically resumed if the browser suspends it after inactivity.
+Each person's sounds can be muted from the admin page.
+
+The Web Audio context is created the first time a sound plays, and is resumed
+on every poll if the browser has paused it. Normal browsers may block sound
+until someone taps the screen. The FocusFlow kiosk app allows sound without a
+tap.
 
 ## Timezone Handling
 
-All time calculations use raw epoch milliseconds with a forced UTC+8 offset. The kiosk and admin page both:
-
-1. Fetch server time via /api/time
-2. Compute serverTimeOffset = (serverTimestamp * 1000) - Date.now()
-3. Use now() = Date.now() + serverTimeOffset for all calculations
-
-This ensures both devices display identical times regardless of their individual system timezone settings. The kiosk re-syncs server time every 60 seconds.
+- The server works in epoch milliseconds. Task start and end times are
+  calculated for each day in the **household timezone**: `timezone` in
+  `schedule.json`, or the server's timezone (`TZ` or the system zone) if it
+  isn't set. Daylight-saving changes are handled.
+- The kiosk and admin pages ask `/api/time` for the server's time and keep the
+  difference from their own clock: `offset = serverTimestamp * 1000 - Date.now()`.
+  They use `Date.now() + offset` from then on. The kiosk re-syncs every 60
+  seconds.
+- So both devices agree on the time even if their own clocks or timezone
+  settings are wrong.
 
 ## Therapeutic Context
 
@@ -227,12 +305,11 @@ The system's design principle is that the **kiosk is neutral** — it is not a p
 
 ## Deployment
 
-### Docker Compose (Recommended for SBC)
+### Docker Compose (recommended)
 
-A docker-compose.yml is provided to orchestrate both the Redis container and the FocusFlow server:
+[`docker-compose.yml`](docker-compose.yml) runs Redis and the FocusFlow server:
 
-version: "3.8"
-
+```yaml
 services:
   redis:
     image: redis:7-alpine
@@ -246,6 +323,7 @@ services:
   focusflow:
     build: .
     container_name: focusflow-server
+    user: 65534:65534
     restart: unless-stopped
     depends_on:
       - redis
@@ -255,25 +333,47 @@ services:
       - FLASK_DEBUG=0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - COMPLETE_EXPIRY_SECONDS=10
-      - DONE_SET_EXPIRY_SECONDS=86400
     volumes:
-      - ./schedule.json:/app/schedule.json
-      - ./static:/app/static
+      # Schedule storage (writable by the container user, see Dockerfile).
+      - focusflow-data:/app/data
+      - ./static:/app/static:ro
 
 volumes:
   redis-data:
+  focusflow-data:
+```
 
-Deploy with:
+Start it with:
 
+```bash
 docker compose up -d
+```
 
-This runs Redis in an Alpine-based container (lightweight, suitable for SBCs with limited RAM) and the FocusFlow server as a container. The REDIS_HOST environment variable is set to redis to allow the server to find the container by name.
+- The server runs as the unprivileged `nobody` user (65534).
+- The schedule is kept on the `focusflow-data` volume at
+  `/app/data/schedule.json`, so it survives rebuilds and the admin page can
+  save it.
+- `static/` is mounted read-only, so changes to the pages or sounds take
+  effect without a rebuild.
+- To use a specific server timezone, add `TZ=Australia/Perth` (or your zone)
+  to `environment`. Otherwise the container uses UTC, and only the household
+  timezone from the admin page applies.
+- Port 6379 is only needed to reach Redis from outside Docker. The server
+  connects over the compose network, so you can remove that `ports` entry to
+  keep Redis off your LAN.
+
+**Upgrading from a version that mounted `./schedule.json`:** copy the
+schedule into the volume once:
+
+```bash
+docker compose cp schedule.json focusflow:/app/data/schedule.json
+```
 
 ### Systemd Service (Bare Metal)
 
-If running the server directly on the SBC without containerising the app itself (Redis still in Docker):
+To run the server directly on the board, with only Redis in Docker:
 
+```ini
 [Unit]
 Description=FocusFlow Server
 After=network.target docker.service
@@ -294,26 +394,28 @@ Environment=DONE_SET_EXPIRY_SECONDS=86400
 
 [Install]
 WantedBy=multi-user.target
+```
 
-The ExecStartPre ensures the Redis container is running before the server starts. The Requires=docker.service and After=docker.service directives enforce correct startup ordering.
+`ExecStartPre` makes sure the Redis container is running before the server
+starts, and `Requires=`/`After=docker.service` make it start after Docker.
 
 ### Kiosk Configuration (LineageOS)
 
-1. Install Fully Kiosk Browser or equivalent
-2. Set startup URL to http://<server-ip>:8080
-3. Enable fullscreen mode
-4. Disable navigation bar and status bar
-5. Set screen timeout to "Never"
-6. Configure auto-launch on boot
+Use the FocusFlow kiosk app. [android/README.md](android/README.md) covers
+building it, installing it with adb, setting it as the Home app so it starts
+on boot, and app pinning.
 
 ## Limitations
 
-- Task flags are stored in Redis. A Redis restart clears all flags and done sets.
-- No authentication on API endpoints (assume trusted local network)
-- No midnight rollover processing — old done: sets auto-expire after 24 hours via Redis TTL
-- Admin page requires network access to the server
-- No WebSocket support (polling only)
-- No concurrent-edit detection on schedule saves (last-write-wins)
+- Task flags, done sets and mute settings are stored in Redis. After a Redis
+  restart, only what was in Redis's last periodic snapshot (on the
+  `redis-data` volume) comes back.
+- The API has no authentication, so it should only be used on a trusted home
+  network.
+- There's no midnight rollover job. Old done sets expire after 24 hours.
+- The admin page needs network access to the server.
+- The pages poll for updates; there are no WebSockets.
+- If two people save the schedule at once, the last save wins.
 
 ## Development Notes
 
