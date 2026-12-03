@@ -1,6 +1,11 @@
 # FocusFlow
 
-**Version 0.8.0** (unreleased changes are listed in [CHANGELOG.md](CHANGELOG.md))
+**Version 0.9.0** (see [CHANGELOG.md](CHANGELOG.md))
+
+> **Security:** FocusFlow is not yet production-ready. It has no login, and
+> it uses Flask's development server. Run it only on a trusted home
+> network. The remaining issues will be fixed before the 1.0.0 release; see
+> the [0.9.0 changelog](CHANGELOG.md#security).
 
 FocusFlow is a kiosk display that shows children their routine tasks, so the
 reminders come from the screen instead of from a parent. It is designed for

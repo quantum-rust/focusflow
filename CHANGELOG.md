@@ -8,6 +8,13 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-03 (Security fixes)
+
+This release fixes security problems found in a code review. **Upgrade
+recommended.** It is still a pre-production release: the remaining known
+issues listed under [Security](#security) will be fixed before the first
+production release (1.0.0).
+
 ### Added
 - **Android kiosk app** (`android/`): a full-screen WebView app for the tablet
   that opens the display page, plays sounds without a tap, keeps the screen on,
@@ -42,11 +49,47 @@ versions may contain breaking changes).
   timezone data. Added the `tzdata` package.
 - **Schedule saves failed in Docker.** The non-root user could not write the
   temporary file, and a single bind-mounted file can't be atomically replaced.
+- The admin page's add-task form said "Saved!" even when the server
+  rejected the schedule. It now shows the server's error.
+
+### Security
+- **Redis was open to the whole network.** Port 6379 was published with no
+  password and `protected-mode` off, so any device on the LAN could read,
+  change or wipe task flags, done sets and mute settings. Redis is no longer
+  published: only the server can reach it, over the compose network. The
+  bare-metal setup now publishes it on `127.0.0.1` only.
+- **Names could inject script into the admin page.** A schedule save accepted
+  any person or task name, and the admin page inserted names into its HTML
+  and inline `onclick` handlers. A crafted name such as
+  `<img src=x onerror=...>` or `x');...//` ran code in the parent's browser.
+  Names are now limited to letters, digits, spaces, underscores and hyphens
+  when the schedule is saved, the same rule the task and mute endpoints
+  already used. The admin page now builds its list with plain text instead
+  of HTML.
+
+#### Known issues, to be fixed before the first production release (1.0.0)
+FocusFlow should only be run on a trusted home network until these are
+fixed:
+- **No authentication.** Any device on the network, including a child's, can
+  open `/admin` or call the API to resolve tasks, clear flags, mute sounds or
+  rewrite the schedule.
+- **Flask settings.** The server uses Flask's built-in development server.
+  `FLASK_DEBUG=1` turns on the interactive debugger on `0.0.0.0`, which can
+  run code on the Pi, so never set it outside development. There is no limit
+  on request size (`MAX_CONTENT_LENGTH`).
+- **Sound paths** may start with `//`, which lets a schedule make the tablet
+  fetch audio from another host on the LAN.
+- **Kiosk app** follows any link or redirect and allows plain HTTP to any
+  host. Both should be limited to the FocusFlow server.
+- **Versions aren't pinned:** Python packages, base images, and the Android
+  SDK and Gradle downloads (no checksum checks).
 
 ### Upgrading
 Copy your existing schedule into the new volume once:
 `docker compose cp schedule.json focusflow:/app/data/schedule.json`.
-Mute settings must be set again from the admin page.
+Mute settings must be set again from the admin page. Person or task names
+containing other characters (such as an apostrophe) still display, but must
+be renamed before the schedule can be saved again.
 
 ## [0.8.0] — 2026-10-06
 
@@ -129,7 +172,8 @@ Mute settings must be set again from the admin page.
   timezone setting.
 - Flask server serving the display page.
 
-[Unreleased]: https://codeberg.org/denisotoole/focusflow/compare/v0.8.0...devel
+[Unreleased]: https://codeberg.org/denisotoole/focusflow/compare/v0.9.0...devel
+[0.9.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.8.0...v0.9.0
 [0.8.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.7.0...v0.8.0
 [0.7.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.6.0...v0.7.0
 [0.6.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.5.0...v0.6.0
