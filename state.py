@@ -198,10 +198,27 @@ def compute_person_state(
         "beeps": beeps,
         "sound": sound,
         "complete_sound": complete_sound,
+        "muted": is_person_muted(person_name),
         "timezone": str(tz),
     }
 
 # --- REDIS OPERATIONS ----------------------------------------------------
+
+# Redis set of person names whose kiosk sounds are muted. Stored server-side
+# so a toggle on the admin phone reaches the kiosk tablet. No expiry.
+MUTED_KEY = "muted"
+
+
+def is_person_muted(person: str) -> bool:
+    return bool(redis_client.sismember(MUTED_KEY, person))
+
+
+def set_person_muted(person: str, muted: bool) -> None:
+    if muted:
+        redis_client.sadd(MUTED_KEY, person)
+    else:
+        redis_client.srem(MUTED_KEY, person)
+
 
 def flag_task_complete(
     person: str, task: str, now_ms: int, day_key: str,

@@ -30,6 +30,7 @@ from state import (
     get_local_now_ms,
     redis_client,
     schedule_cache,
+    set_person_muted,
     write_schedule_atomic,
 )
 from validation import validate_safe_name, validate_schedule
@@ -194,6 +195,30 @@ def clear_task() -> Response:
     except Exception as exc:
         logger.error("Failed to clear task: %s", exc)
         return jsonify({"error": "Failed to clear task"}), 500
+
+@app.route("/api/mute", methods=["POST"])
+def mute_person() -> Response:
+    """Mute or unmute a person's kiosk sounds: {"person": str, "muted": bool}."""
+    try:
+        data = request.get_json(silent=True)
+        if not data:
+            return jsonify({"error": "No JSON data provided"}), 400
+
+        person = data.get("person")
+        muted = data.get("muted")
+
+        if not validate_safe_name(person):
+            return jsonify({"error": "Invalid person name"}), 400
+        if not isinstance(muted, bool):
+            return jsonify({"error": "'muted' must be true or false"}), 400
+
+        set_person_muted(person, muted)
+        logger.info("Sound %s for '%s'", "muted" if muted else "unmuted", person)
+        return jsonify({"success": True, "person": person, "muted": muted})
+    except Exception as exc:
+        logger.error("Failed to set mute: %s", exc)
+        return jsonify({"error": "Failed to set mute"}), 500
+
 
 @app.route("/favicon.ico")
 def favicon() -> Response:

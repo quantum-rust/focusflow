@@ -188,7 +188,7 @@
     data.forEach(p => {
       const div = document.createElement('div');
       div.className = 'mute-toggle';
-      const checked = localStorage.getItem(`${p.person}_mute`) === 'true' ? 'checked' : '';
+      const checked = p.muted ? 'checked' : '';
       div.innerHTML = `
         <label>
           <input type="checkbox" data-person="${p.person}" ${checked}>
@@ -223,7 +223,18 @@
     if (e.target.tagName === 'INPUT' && e.target.type === 'checkbox') {
       const person = e.target.dataset.person;
       const muted = e.target.checked;
-      localStorage.setItem(`${person}_mute`, String(muted));
+      // Saved on the server so the kiosk tablet sees it.
+      fetch('/api/mute', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({person, muted})
+      }).then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      }).catch(err => {
+        console.error('Failed to save mute setting', err);
+        e.target.checked = !muted;
+        alert(`Could not save the mute setting for ${person}.`);
+      });
     }
   });
 

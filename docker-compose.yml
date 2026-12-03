@@ -22,8 +22,10 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     volumes:
-      - ./schedule.json:/app/schedule.json
-      - ./static:/app/static
+      # Schedule storage (writable by the container user, see Dockerfile).
+      - focusflow-data:/app/data
+      - ./static:/app/static:ro
 
 volumes:
   redis-data:
+  focusflow-data:

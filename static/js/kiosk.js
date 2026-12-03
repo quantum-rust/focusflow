@@ -12,7 +12,7 @@
  *   - upcoming:       future tasks after the active task.
  *
  * Supports per-person media files for activation and completion sounds,
- * per-person mute toggles (localStorage), offline state caching, and
+ * per-person mute toggles (set on the server), offline state caching, and
  * gentle empty-schedule messaging.
  *
  * Dependencies: None (vanilla ES6+, uses Web Audio API).
@@ -146,15 +146,14 @@
     playSoundWithFallback(soundPath, playAscendingTone);
   }
 
+  /** Per-person mute flags, as reported by the server in /api/state. */
+  const mutedByPerson = {};
+
   /**
-   * Check per-person mute flag in localStorage.
+   * Check the per-person mute flag set from the admin page.
    */
   function isMuted(person) {
-    try {
-      return localStorage.getItem(`${person}_mute`) === 'true';
-    } catch (e) {
-      return false;
-    }
+    return mutedByPerson[person] === true;
   }
 
   // --- TIME SYNC -----------------------------------------------------------
@@ -438,6 +437,8 @@
         elReconnectOverlay.classList.remove('visible');
 
         if (!Array.isArray(data)) return;
+
+        data.forEach(p => { mutedByPerson[p.person] = p.muted === true; });
 
         // Audio: detect state transitions per person.
         data.forEach(p => {
