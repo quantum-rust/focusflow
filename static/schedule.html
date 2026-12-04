@@ -142,13 +142,13 @@
     <select id="edit-person" required aria-label="Assignee"></select>
     <div class="new-person" id="new-person" hidden>
       <input type="text" id="new-person-name" placeholder="New person's name"
-             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only"
+             maxlength="40" title="Letters, numbers, emoji, spaces and . , ' &amp; ! ? ( ) + / # _ - (up to 40 characters)"
              aria-label="New person's name">
       <button type="button" class="colour-btn" id="new-person-color" aria-label="New person's colour"></button>
     </div>
     <div class="field-label">Task</div>
     <input type="text" id="edit-task" placeholder="Task name" required
-           pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only"
+           maxlength="40" title="Letters, numbers, emoji, spaces and . , ' &amp; ! ? ( ) + / # _ - (up to 40 characters)"
            aria-label="Task name">
     <div class="form-row">
       <input type="time" id="edit-start" required aria-label="Start time">
@@ -329,8 +329,8 @@
     tailored[vision] = POOL.filter(([, h]) => picked.some(c => c.h === h));
     return tailored[vision];
   }
-  // '+' is not allowed in names, so this can't clash with a real person.
-  const NEW_PERSON = '+new';
+  // ':' is not allowed in names, so this can't clash with a real person.
+  const NEW_PERSON = ':new';
 
   const $ = id => document.getElementById(id);
   const elWeek = $('week');
@@ -875,26 +875,31 @@
 
   // changes: {color: hex}, {color_deficiency: one of VISION's keys, or null}
   // or {sight: one of SIGHT's keys, or null}
+  // Saved through POST /api/assignee, which changes only these settings and
+  // checks only them, so a task elsewhere in the schedule can't block it.
   async function saveSetting(person, changes) {
     try {
-      // Re-read first so other changes aren't overwritten.
-      const sched = await loadSchedule();
-      const cfg = sched.schedules[person];
-      if (!cfg) {
+      const res = await FocusFlowAuth.fetch('/api/assignee', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ person, ...changes }),
+      });
+      if (res.status === 404) {
         colourMsg(`${displayName(person)} was removed elsewhere. The page has been reloaded.`, true);
-        renderWeek(sched);
+        await refresh();
         return;
       }
-      for (const [k, v] of Object.entries(changes)) {
-        if (v === null) delete cfg[k]; else cfg[k] = v;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.details ? err.details.join('; ') : (err.error || `HTTP ${res.status}`));
       }
-      await postSchedule(sched);
       colourMsg('color' in changes
         ? `Saved ${colourName(changes.color)} for ${displayName(person)}.`
         : 'sight' in changes ? `Saved sight for ${displayName(person)}.`
         : `Saved colour vision for ${displayName(person)}.`, false);
-      renderWeek(sched);
+      await refresh();
     } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
       colourMsg('Save failed: ' + (err.message || 'could not reach the server.'), true);
       renderPeople(current.schedules || {});
     }

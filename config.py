@@ -35,10 +35,19 @@ COLOR_DEFICIENCY_TYPES: tuple[str, ...] = (
 # "none" for no sight. Either turns on spoken announcements on the tablet.
 SIGHT_TYPES: tuple[str, ...] = ("low", "none")
 
+# Person and task names: letters and numbers in any language, emoji, spaces
+# and this punctuation, up to NAME_MAX_LEN characters. Characters that matter
+# in HTML, scripts or Redis keys (< > " ` \ : ; = { } [ ] |) are refused.
+NAME_MAX_LEN: int = 40
+NAME_PUNCTUATION: str = ".,'\u2019&!?()+/#_-"
+NAME_RULE_TEXT: str = (
+    "letters, numbers, emoji, spaces and . , ' & ! ? ( ) + / # _ - "
+    f"(up to {NAME_MAX_LEN} characters)"
+)
+
 # --- REGEX PATTERNS -------------------------------------------------------
 TIME_RE: re.Pattern[str] = re.compile(r"^\d{2}:\d{2}$")
 HEX_COLOR_RE: re.Pattern[str] = re.compile(r"^#[0-9a-fA-F]{6}$")
-SAFE_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9 _-]+$")
 SOUND_PATH_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9_\-/]+\.(mp3|wav|ogg)$")
 
 # --- LOGGING --------------------------------------------------------------

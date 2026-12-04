@@ -6,7 +6,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from config import COLOR_DEFICIENCY_TYPES, HEX_COLOR_RE, SIGHT_TYPES, SAFE_NAME_RE, SOUND_PATH_RE, TIME_RE, VALID_DAYS
+import unicodedata
+
+from config import (
+    COLOR_DEFICIENCY_TYPES, HEX_COLOR_RE, NAME_MAX_LEN, NAME_PUNCTUATION, NAME_RULE_TEXT,
+    SIGHT_TYPES, SOUND_PATH_RE, TIME_RE, VALID_DAYS,
+)
 
 def _valid_tz(val) -> bool:
     """Check if a timezone string is valid IANA."""
@@ -20,6 +25,42 @@ def _valid_tz(val) -> bool:
         return True
     except Exception:
         return False
+
+# Per-person display settings that POST /api/assignee may change on their
+# own, without the rest of the schedule being checked.
+PERSON_SETTINGS = ("color", "color_deficiency", "sight")
+
+
+def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list[str]:
+    """Check a person's display settings. For color_deficiency and sight,
+    None means "remove the setting" (typical vision / typical sight)."""
+    errors: list[str] = []
+    for key in settings:
+        if key not in PERSON_SETTINGS:
+            errors.append(
+                f"Unknown setting {key!r} (allowed: {', '.join(PERSON_SETTINGS)})"
+            )
+
+    if "color" in settings:
+        color = settings["color"]
+        if not isinstance(color, str) or not HEX_COLOR_RE.match(color):
+            errors.append(f"Invalid color for '{person_name}': {color!r}")
+
+    color_deficiency = settings.get("color_deficiency")
+    if color_deficiency is not None and color_deficiency not in COLOR_DEFICIENCY_TYPES:
+        errors.append(
+            f"Invalid color_deficiency for '{person_name}': {color_deficiency!r} "
+            f"(use one of {', '.join(COLOR_DEFICIENCY_TYPES)}, or leave it out)"
+        )
+
+    sight = settings.get("sight")
+    if sight is not None and sight not in SIGHT_TYPES:
+        errors.append(
+            f"Invalid sight for '{person_name}': {sight!r} "
+            f"(use one of {', '.join(SIGHT_TYPES)}, or leave it out)"
+        )
+    return errors
+
 
 def validate_schedule(data: Any) -> list[str]:
     """Validate a schedule payload before writing to disk."""
@@ -45,8 +86,7 @@ def validate_schedule(data: Any) -> list[str]:
         # resolved, and names can't carry HTML or script into the pages.
         if not validate_safe_name(person_name):
             errors.append(
-                f"Person name {person_name!r} may only contain letters, "
-                f"digits, spaces, underscores and hyphens."
+                f"Person name {person_name!r} may only contain {NAME_RULE_TEXT}."
             )
             continue
 
@@ -54,23 +94,8 @@ def validate_schedule(data: Any) -> list[str]:
             errors.append(f"Config for '{person_name}' must be an object.")
             continue
 
-        color = cfg.get("color", "#6d4aff")
-        if not isinstance(color, str) or not HEX_COLOR_RE.match(color):
-            errors.append(f"Invalid color for '{person_name}': {color!r}")
-
-        color_deficiency = cfg.get("color_deficiency")
-        if color_deficiency is not None and color_deficiency not in COLOR_DEFICIENCY_TYPES:
-            errors.append(
-                f"Invalid color_deficiency for '{person_name}': {color_deficiency!r} "
-                f"(use one of {', '.join(COLOR_DEFICIENCY_TYPES)}, or leave it out)"
-            )
-
-        sight = cfg.get("sight")
-        if sight is not None and sight not in SIGHT_TYPES:
-            errors.append(
-                f"Invalid sight for '{person_name}': {sight!r} "
-                f"(use one of {', '.join(SIGHT_TYPES)}, or leave it out)"
-            )
+        errors.extend(validate_person_settings(
+            person_name, {k: cfg[k] for k in PERSON_SETTINGS if k in cfg}))
 
         beeps = cfg.get("beeps", 1)
         if not isinstance(beeps, int) or beeps < 0 or beeps > 20:
@@ -105,7 +130,7 @@ def validate_schedule(data: Any) -> list[str]:
             elif not validate_safe_name(task_name):
                 errors.append(
                     f"Task name {task_name!r} for '{person_name}' may only "
-                    f"contain letters, digits, spaces, underscores and hyphens."
+                    f"contain {NAME_RULE_TEXT}."
                 )
 
             start = task.get("start")
@@ -139,6 +164,29 @@ def validate_schedule(data: Any) -> list[str]:
 
     return errors
 
+# Unicode categories allowed in names: letters, marks (accents, emoji
+# variation selectors), numbers, and symbols such as emoji.
+_NAME_CATEGORIES = ("L", "M", "N", "So", "Sk")
+# Symbols in those categories that still aren't wanted.
+_NAME_REFUSED = set("`^")
+_ZWJ = "\u200d"  # joins emoji such as family or profession emoji
+
+
+def _name_char_ok(ch: str) -> bool:
+    if ch in _NAME_REFUSED:
+        return False
+    if ch == " " or ch == _ZWJ or ch in NAME_PUNCTUATION:
+        return True
+    return unicodedata.category(ch).startswith(_NAME_CATEGORIES)
+
+
 def validate_safe_name(name: str | None) -> bool:
-    """Check that a person or task name is safe for use in Redis keys."""
-    return bool(name and SAFE_NAME_RE.match(name))
+    """Check a person or task name: see NAME_RULE_TEXT. The pages show names
+    as plain text, so this is a second line of defence against markup; it
+    also keeps ':' (the Redis key separator) out of keys."""
+    return (
+        isinstance(name, str)
+        and bool(name.strip())
+        and len(name) <= NAME_MAX_LEN
+        and all(_name_char_ok(ch) for ch in name)
+    )

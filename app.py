@@ -7,6 +7,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import threading
 import time
 from datetime import datetime
 from typing import Any
@@ -37,7 +38,7 @@ from state import (
     set_person_muted,
     write_schedule_atomic,
 )
-from validation import validate_safe_name, validate_schedule
+from validation import validate_person_settings, validate_safe_name, validate_schedule
 
 # --- REDIS CONNECTION CHECK ----------------------------------------------
 
@@ -140,12 +141,57 @@ def save_schedule() -> Response:
                 {"error": "Validation failed", "details": errors},
             ), 400
 
-        write_schedule_atomic(new_schedule)
+        with _schedule_write_lock:
+            write_schedule_atomic(new_schedule)
         logger.info("Schedule saved successfully.")
         return jsonify({"success": True, "message": "Schedule saved"})
     except (OSError, TypeError) as exc:
         logger.error("Failed to save schedule: %s", exc)
         return jsonify({"error": "Failed to save schedule"}), 500
+
+# Serialises schedule writes, so a settings change (read, change, write)
+# can't interleave with another save.
+_schedule_write_lock = threading.Lock()
+
+@app.route("/api/assignee", methods=["POST"])
+def update_assignee() -> Response:
+    """Change one person's display settings (color, color_deficiency,
+    sight) and nothing else. Only those settings are checked: the person's
+    tasks, and everyone else's, are left as they are."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "No JSON data provided"}), 400
+    person = body.get("person")
+    if not isinstance(person, str) or not person:
+        return jsonify({"error": "Missing person"}), 400
+    settings = {k: v for k, v in body.items() if k != "person"}
+    if not settings:
+        return jsonify({"error": "No settings to change"}), 400
+    errors = validate_person_settings(person, settings)
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
+
+    try:
+        with _schedule_write_lock:
+            with open(DEFAULT_SCHEDULE_FILE, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            schedules = data.get("schedules") if isinstance(data, dict) else None
+            cfg = schedules.get(person) if isinstance(schedules, dict) else None
+            if not isinstance(cfg, dict):
+                return jsonify({"error": "No such person"}), 404
+            for key, value in settings.items():
+                if value is None:
+                    cfg.pop(key, None)
+                else:
+                    cfg[key] = value
+            write_schedule_atomic(data)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.error("Failed to update person settings: %s", exc)
+        return jsonify({"error": "Failed to save schedule"}), 500
+
+    logger.info("Updated %s for %s.", ", ".join(sorted(settings)), person)
+    return jsonify({"success": True, "person": person,
+                    **{k: cfg.get(k) for k in settings}})
 
 @app.route("/api/time")
 def get_time() -> Response:
