@@ -8,6 +8,17 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-04 (Weekly schedule, accessibility and API key)
+
+This release adds a weekly schedule page, per-person settings for colour
+deficiency and sight (with spoken announcements), and an API key on every
+`/api/` request. It also fixes several task-state and sound bugs. **Breaking
+for 0.9.0 installs:** the schedule moves to `./data/schedule.json`, and every
+device must be given the API key; see [Upgrading](#upgrading).
+It is still a pre-production release: the remaining known issues in
+[0.9.0](#known-issues-to-be-fixed-before-the-first-production-release-100)
+are unchanged, except that the API is no longer open.
+
 ### Security
 - **The API now needs a key.** Every `/api/` request must send
   `Authorization: Bearer <key>`, or it is refused with `401`. The key is set
@@ -31,8 +42,9 @@ versions may contain breaking changes).
   colours that stand out most from everyone else's. Before, a colour could
   only be changed by editing `schedule.json`.
 - **Colour deficiency for each person**: an optional `color_deficiency`
-  setting (`protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`), set on the
-  weekly schedule page and returned in `/api/state`. For that person:
+  setting (`protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`),
+  set on the weekly schedule page and returned in `/api/state`. For that
+  person:
   - their palette keeps only colours, including lighter tones, that look
     different from each other to them;
   - everyone's palette marks colours they may confuse with someone else's,
@@ -94,7 +106,7 @@ versions may contain breaking changes).
 After updating, each device (tablet, phones) asks for the API key once.
 Enter `focusflow-dummy-key`, or set your own key first (see the README's
 "API key" section). Restart the kiosk app on the tablet so it loads the new
-page scripts.
+page scripts. Install kiosk app 1.1 for spoken announcements.
 
 From 0.9.0, copy the schedule out of the old volume before updating, or put
 your own file in `data/`:
@@ -268,7 +280,8 @@ be renamed before the schedule can be saved again.
   timezone setting.
 - Flask server serving the display page.
 
-[Unreleased]: https://codeberg.org/denisotoole/focusflow/compare/v0.9.0...devel
+[Unreleased]: https://codeberg.org/denisotoole/focusflow/compare/v0.10.0...devel
+[0.10.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.9.0...v0.10.0
 [0.9.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.8.0...v0.9.0
 [0.8.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.7.0...v0.8.0
 [0.7.0]: https://codeberg.org/denisotoole/focusflow/compare/v0.6.0...v0.7.0

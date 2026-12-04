@@ -1,11 +1,12 @@
 # FocusFlow
 
-**Version 0.9.0** (see [CHANGELOG.md](CHANGELOG.md))
+**Version 0.10.0** (see [CHANGELOG.md](CHANGELOG.md))
 
 > **Security:** FocusFlow is not yet production-ready. The API needs a key,
 > but there's only one shared key, it travels over plain HTTP, and the server
-> is Flask's development server. Run it only on a trusted home network. The remaining issues will be fixed before the 1.0.0 release; see
-> the [0.9.0 changelog](CHANGELOG.md#security).
+> is Flask's development server. Run it only on a trusted home network. The
+> remaining issues will be fixed before the 1.0.0 release; see the
+> [known issues](CHANGELOG.md#known-issues-to-be-fixed-before-the-first-production-release-100).
 
 FocusFlow is a kiosk display that shows children their routine tasks, so the
 reminders come from the screen instead of from a parent. It is designed for
@@ -532,6 +533,10 @@ docker compose up -d
   docker compose cp focusflow:/app/data/schedule.json data/schedule.json
   docker volume rm focusflow_focusflow-data
   ```
+- **To 0.10.0 from any earlier version:** every device now needs the API
+  key. Each one asks for it once; see [API key](#api-key). Restart the kiosk
+  app so it loads the new page scripts, and install kiosk app 1.1 for spoken
+  announcements.
 
 ### Systemd Service (Bare Metal)
 
