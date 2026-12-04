@@ -18,6 +18,12 @@ DEFAULT_SCHEDULE_FILE: str = os.environ.get("SCHEDULE_FILE", "schedule.json")
 COMPLETE_EXPIRY_SECONDS: int = int(os.environ.get("COMPLETE_EXPIRY_SECONDS", "10"))
 DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86400"))
 
+# API key: every /api/ request must send "Authorization: Bearer <key>".
+# The dummy key is a placeholder until real tokens are added; the server
+# warns at startup while it's in use.
+DUMMY_API_KEY: str = "focusflow-dummy-key"
+API_KEY: str = os.environ.get("FOCUSFLOW_API_KEY", DUMMY_API_KEY)
+
 # --- CONSTANTS ------------------------------------------------------------
 VALID_DAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Optional per-person colour vision setting (schedule "color_deficiency").

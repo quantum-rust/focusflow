@@ -23,6 +23,9 @@ services:
       - FLASK_DEBUG=0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # API key for the pages and any other client. Set FOCUSFLOW_API_KEY in
+      # .env; until then the dummy key is used (and the server warns).
+      - FOCUSFLOW_API_KEY=${FOCUSFLOW_API_KEY:-focusflow-dummy-key}
     volumes:
       # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
       # not the file, so saves can replace it atomically.

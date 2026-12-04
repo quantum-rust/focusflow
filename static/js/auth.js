@@ -1,0 +1,127 @@
+/**
+ * FocusFlow API key handling, shared by the kiosk, admin and schedule pages.
+ *
+ * Every /api/ request must send "Authorization: Bearer <key>". The key is
+ * kept in this browser's localStorage. It can be given once by opening a
+ * page with "#key=<key>" on the end of the address (the part after # is
+ * never sent to the server), or typed into the prompt that appears when
+ * no key is stored or the server refuses it.
+ *
+ * Pages call FocusFlowAuth.fetch(url, options) instead of fetch(). Without
+ * a key it doesn't contact the server: it shows the prompt and rejects.
+ */
+'use strict';
+
+(function () {
+  const LS_KEY = 'focusflow_api_key';
+
+  function getKey() {
+    try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setKey(key) {
+    try {
+      if (key) localStorage.setItem(LS_KEY, key); else localStorage.removeItem(LS_KEY);
+    } catch (e) { /* storage unavailable: the prompt will come back */ }
+  }
+
+  // "#key=..." in the address: store it, then remove it from the address bar.
+  (function takeKeyFromAddress() {
+    const m = /(?:^#|&)key=([^&]*)/.exec(location.hash);
+    if (!m) return;
+    setKey(decodeURIComponent(m[1]).trim());
+    const rest = location.hash.replace(/(^#|&)key=[^&]*/, '$1').replace(/^#&/, '#');
+    history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest));
+  })();
+
+  class AuthError extends Error {}
+
+  // --- Key prompt ----------------------------------------------------------
+
+  let prompt = null;
+  // Once a key is refused, keep saying so rather than the plain request.
+  let refused = false;
+  const ASK = 'Enter the API key to connect to FocusFlow.';
+  const REFUSED = 'The server refused that API key. Enter the right key.';
+
+  function showPrompt(message) {
+    if (prompt) {
+      prompt.querySelector('.ff-auth-msg').textContent = message;
+      return;
+    }
+    prompt = document.createElement('div');
+    prompt.className = 'ff-auth';
+    prompt.setAttribute('role', 'dialog');
+    prompt.setAttribute('aria-modal', 'true');
+    prompt.style.cssText = 'position:fixed;inset:0;z-index:1000;display:flex;' +
+      'align-items:center;justify-content:center;background:rgba(0,0,0,0.85);' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+
+    const box = document.createElement('form');
+    box.style.cssText = 'background:#fff;color:#333;border-radius:8px;padding:1.25rem;' +
+      'width:min(22rem,90vw);display:grid;gap:0.75rem;box-sizing:border-box;';
+
+    const title = document.createElement('div');
+    title.textContent = 'FocusFlow API key';
+    title.style.cssText = 'font-weight:700;font-size:1.2rem;color:#6d4aff;';
+
+    const msg = document.createElement('div');
+    msg.className = 'ff-auth-msg';
+    msg.textContent = message;
+    msg.style.cssText = 'font-size:0.95rem;color:#555;';
+
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'off';
+    input.required = true;
+    input.placeholder = 'API key';
+    input.setAttribute('aria-label', 'API key');
+    input.style.cssText = 'padding:0.6rem;font-size:1rem;border:1px solid #ccc;' +
+      'border-radius:4px;width:100%;box-sizing:border-box;';
+
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Save';
+    save.style.cssText = 'padding:0.6rem;font-size:1rem;font-weight:600;border:none;' +
+      'border-radius:4px;background:#6d4aff;color:#fff;cursor:pointer;';
+
+    box.append(title, msg, input, save);
+    box.addEventListener('submit', e => {
+      e.preventDefault();
+      setKey(input.value.trim());
+      location.reload();
+    });
+    // Keep taps here from reaching the page (fullscreen, tap-to-hear).
+    prompt.addEventListener('click', e => e.stopPropagation());
+    prompt.appendChild(box);
+    (document.body || document.documentElement).appendChild(prompt);
+    input.focus();
+  }
+
+  // --- Fetch wrapper ---------------------------------------------------------
+
+  async function authFetch(url, options = {}) {
+    const key = getKey();
+    if (!key) {
+      showPrompt(refused ? REFUSED : ASK);
+      throw new AuthError('No API key');
+    }
+    const headers = new Headers(options.headers || {});
+    headers.set('Authorization', `Bearer ${key}`);
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) {
+      setKey('');
+      refused = true;
+      showPrompt(REFUSED);
+      throw new AuthError('API key refused');
+    }
+    return res;
+  }
+
+  window.FocusFlowAuth = {
+    fetch: authFetch,
+    hasKey: () => Boolean(getKey()),
+    forget: () => setKey(''),
+    AuthError,
+  };
+})();

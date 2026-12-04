@@ -4,15 +4,19 @@ Flask application with API routes for the FocusFlow scheduling system.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import time
 from datetime import datetime
 from typing import Any
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from config import (
+    API_KEY,
     COMPLETE_EXPIRY_SECONDS,
+    DUMMY_API_KEY,
     DONE_SET_EXPIRY_SECONDS,
     DEFAULT_SCHEDULE_FILE,
     LOCAL_TZ,
@@ -51,6 +55,48 @@ except Exception:
 # --- FLASK APP -----------------------------------------------------------
 
 app = Flask(__name__, static_folder="static", static_url_path="")
+
+if not API_KEY:
+    logger.critical("FOCUSFLOW_API_KEY is set but empty. Set a key, or unset it "
+                    "to use the dummy key.")
+    raise SystemExit(1)
+if API_KEY == DUMMY_API_KEY:
+    logger.warning("Using the dummy API key (%s). Set FOCUSFLOW_API_KEY to "
+                   "your own key.", DUMMY_API_KEY)
+
+def _request_key() -> str | None:
+    auth = request.headers.get("Authorization", "")
+    scheme, _, token = auth.partition(" ")
+    if scheme.lower() == "bearer" and token.strip():
+        return token.strip()
+    return None
+
+_last_refusal_log: dict[tuple[str | None, str], float] = {}
+
+def _log_refusal(addr: str | None, reason: str) -> None:
+    """Log a refused request, at most once a minute per address and reason,
+    so a tablet polling every second without a key doesn't flood the log."""
+    now = time.monotonic()
+    if now - _last_refusal_log.get((addr, reason), -60.0) >= 60.0:
+        _last_refusal_log[(addr, reason)] = now
+        logger.warning("Refused %s %s from %s: %s (further refusals from this "
+                       "address are logged once a minute)", request.method,
+                       request.path, addr, reason)
+
+@app.before_request
+def require_api_key():
+    """Refuse API requests without the right key. Pages and static files
+    stay open: they hold no data, and need to load to ask for the key."""
+    if not request.path.startswith("/api/"):
+        return None
+    key = _request_key()
+    if key is None or not hmac.compare_digest(key.encode(), API_KEY.encode()):
+        _log_refusal(request.remote_addr, "no API key" if key is None else "wrong API key")
+        resp = jsonify({"error": "API key required" if key is None else "Invalid API key"})
+        resp.status_code = 401
+        resp.headers["WWW-Authenticate"] = 'Bearer realm="focusflow"'
+        return resp
+    return None
 
 @app.route("/")
 def index() -> Response:

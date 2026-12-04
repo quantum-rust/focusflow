@@ -2,9 +2,9 @@
 
 **Version 0.9.0** (see [CHANGELOG.md](CHANGELOG.md))
 
-> **Security:** FocusFlow is not yet production-ready. It has no login, and
-> it uses Flask's development server. Run it only on a trusted home
-> network. The remaining issues will be fixed before the 1.0.0 release; see
+> **Security:** FocusFlow is not yet production-ready. The API needs a key,
+> but there's only one shared key, it travels over plain HTTP, and the server
+> is Flask's development server. Run it only on a trusted home network. The remaining issues will be fixed before the 1.0.0 release; see
 > the [0.9.0 changelog](CHANGELOG.md#security).
 
 FocusFlow is a kiosk display that shows children their routine tasks, so the
@@ -48,6 +48,7 @@ focusflow/
 │   ├── schedule.html       # Weekly schedule; add/edit/delete tasks (phone)
 │   ├── js/
 │   │   ├── kiosk.js        # Kiosk logic (sound, time sync, rendering)
+│   │   ├── auth.js         # API key: sends it, asks for it when missing
 │   │   └── admin.js        # Not currently loaded (admin.html has its own script)
 │   ├── css/                # kiosk.css, admin.css (not currently loaded by the pages)
 │   └── sounds/             # Media files for activation/completion sounds
@@ -94,6 +95,7 @@ debug mode.
 | `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`, i.e. `./data/schedule.json` on the host) | Schedule location |
 | `FOCUSFLOW_UID` / `FOCUSFLOW_GID` | `1000` / `1000` | Docker only, set in `.env`: the user the server runs as, which must own `./data` |
 | `TZ` | system zone (UTC in Docker) | Server timezone, used when no household timezone is set |
+| `FOCUSFLOW_API_KEY` | `focusflow-dummy-key` | The key every `/api/` request must send (see [API key](#api-key)) |
 | `COMPLETE_EXPIRY_SECONDS` | `10` | How long the gold COMPLETE card is shown |
 | `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
 
@@ -279,6 +281,46 @@ row, a reconnecting overlay appears.
 | /api/task/clear | POST | Clears a flag (undo complete or clear missed) |
 | /api/mute | POST | Mutes or unmutes a person's sounds |
 
+### API key
+
+Every `/api/` request must send the key in an `Authorization` header, or the
+server answers `401`:
+
+```http
+GET /api/state
+Authorization: Bearer focusflow-dummy-key
+```
+
+The pages and their scripts load without a key, because they contain no data.
+Each browser asks for the key the first time and keeps it in its own storage.
+If the key is wrong, or changes, it asks again.
+
+**Choosing a key.** Until `FOCUSFLOW_API_KEY` is set, the server uses the
+dummy key `focusflow-dummy-key` and logs a warning at startup. To use your
+own, add it to `.env` next to `docker-compose.yml` and restart:
+
+```bash
+echo "FOCUSFLOW_API_KEY=$(openssl rand -hex 24)" >> .env
+docker compose up -d
+```
+
+If the variable is set but empty, the server stops instead of starting
+without a key.
+
+**Giving the key to a device**, once:
+
+- Type it into the key prompt that appears on the page, or
+- open the page with `#key=<key>` on the end, for example
+  `http://pihole.local.lan:8080/admin#key=focusflow-dummy-key`. The page
+  saves the key and removes it from the address. The part after `#` is never
+  sent to the server.
+
+On the tablet, the kiosk app shows the same prompt, and the on-screen
+keyboard works in it. The key is kept when the app is updated.
+
+Refused requests are logged at most once a minute per device, so a device
+without the key doesn't fill the log.
+
 ### Resolve Task
 
 ```http
@@ -454,6 +496,9 @@ docker compose up -d
   printf 'FOCUSFLOW_UID=%s\nFOCUSFLOW_GID=%s\n' "$(id -u)" "$(id -g)" > .env
   ```
 
+  The same file holds your API key, `FOCUSFLOW_API_KEY` (see
+  [API key](#api-key)).
+
   If `./data` is missing or owned by someone else, for example because Docker
   created it as root, the server stops with a message saying so. Fix it with
   `sudo chown -R "$(id -u):$(id -g)" data`.
@@ -529,8 +574,9 @@ on boot, and app pinning.
 - Task flags, done sets and mute settings are stored in Redis. After a Redis
   restart, only what was in Redis's last periodic snapshot (on the
   `redis-data` volume) comes back.
-- The API has no authentication, so it should only be used on a trusted home
-  network.
+- There is one API key, shared by every device, and it is sent over plain
+  HTTP, so anyone on the network who can watch traffic can read it. Use it
+  only on a trusted home network.
 - There's no midnight rollover job. Old done sets expire after 24 hours.
 - The admin page needs network access to the server.
 - The pages poll for updates; there are no WebSockets.

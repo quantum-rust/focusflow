@@ -169,6 +169,7 @@
   </form>
 </div>
 
+<script src="/js/auth.js"></script>
 <script>
 (function () {
   'use strict';
@@ -401,7 +402,7 @@
 
   async function syncTime() {
     try {
-      const res = await fetch('/api/time');
+      const res = await FocusFlowAuth.fetch('/api/time');
       const t = await res.json();
       serverOffsetMs = t.timestamp * 1000 - Date.now();
       serverTz = t.timezone;
@@ -581,7 +582,7 @@
 
   // --- SAVING -------------------------------------------------------------
   async function loadSchedule() {
-    const res = await fetch('/api/schedule');
+    const res = await FocusFlowAuth.fetch('/api/schedule');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const sched = await res.json();
     sched.schedules = sched.schedules || {};
@@ -598,7 +599,7 @@
   }
 
   async function postSchedule(sched) {
-    const post = await fetch('/api/schedule', {
+    const post = await FocusFlowAuth.fetch('/api/schedule', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(sched),

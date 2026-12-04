@@ -8,6 +8,15 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+### Security
+- **The API now needs a key.** Every `/api/` request must send
+  `Authorization: Bearer <key>`, or it is refused with `401`. The key is set
+  with `FOCUSFLOW_API_KEY`; until then a dummy key (`focusflow-dummy-key`)
+  is used and the server warns at startup. The pages ask for the key once
+  per device and keep it in that browser, or take it from a `#key=` link.
+  This is a first step: there is one shared key, and it is sent over plain
+  HTTP.
+
 ### Added
 - **Weekly schedule page** (`/admin/schedule`), linked from the admin page. It
   shows the whole week as a table starting on Sunday: one row per start time,
@@ -82,6 +91,11 @@ versions may contain breaking changes).
   COMPLETE for `COMPLETE_EXPIRY_SECONDS`, then disappears.
 
 ### Upgrading
+After updating, each device (tablet, phones) asks for the API key once.
+Enter `focusflow-dummy-key`, or set your own key first (see the README's
+"API key" section). Restart the kiosk app on the tablet so it loads the new
+page scripts.
+
 From 0.9.0, copy the schedule out of the old volume before updating, or put
 your own file in `data/`:
 `docker compose cp focusflow:/app/data/schedule.json data/schedule.json`,

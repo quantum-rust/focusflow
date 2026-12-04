@@ -71,6 +71,7 @@
     <div id="mute-controls"></div>
   </div>
 </div>
+<script src="/js/auth.js"></script>
 <script>
 (function () {
   'use strict';
@@ -83,7 +84,7 @@
 
   async function loadState() {
     try {
-      const res = await fetch('/api/state');
+      const res = await FocusFlowAuth.fetch('/api/state');
       const data = await res.json();
       renderTasks(data);
       renderMuteControls(data);
@@ -222,7 +223,7 @@
 
   window.resolveTask = async function(person, task, action) {
     if (!confirm(`Mark ${task} as ${action}?`)) return;
-    await fetch('/api/task/resolve', {
+    await FocusFlowAuth.fetch('/api/task/resolve', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({person, task, action})
@@ -231,7 +232,7 @@
   };
 
   window.clearFlag = async function(person, task) {
-    await fetch('/api/task/clear', {
+    await FocusFlowAuth.fetch('/api/task/clear', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({person, task})
@@ -245,7 +246,7 @@
       const person = e.target.dataset.person;
       const muted = e.target.checked;
       // Saved on the server so the kiosk tablet sees it.
-      fetch('/api/mute', {
+      FocusFlowAuth.fetch('/api/mute', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({person, muted})
@@ -264,7 +265,7 @@
 
   // --- TIMEZONE CONTROL ---
   async function loadTimezone() {
-    const res = await fetch('/api/schedule');
+    const res = await FocusFlowAuth.fetch('/api/schedule');
     const sched = await res.json();
     const tzName = sched.timezone || '';
     document.getElementById('tz-custom').value = tzName;
@@ -277,11 +278,11 @@
   }
 
   async function saveTimezone(value) {
-    const res = await fetch('/api/schedule');
+    const res = await FocusFlowAuth.fetch('/api/schedule');
     const sched = await res.json();
     if (value) sched.timezone = value; else delete sched.timezone;
     
-    const post = await fetch('/api/schedule', {
+    const post = await FocusFlowAuth.fetch('/api/schedule', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(sched),

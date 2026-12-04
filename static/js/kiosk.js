@@ -292,7 +292,7 @@
 
   async function syncTime() {
     try {
-      const res = await fetch('/api/time');
+      const res = await FocusFlowAuth.fetch('/api/time');
       const data = await res.json();
       serverTimeOffset = (data.timestamp * 1000) - Date.now();
     } catch (err) {
@@ -594,7 +594,7 @@
 
   function tick() {
     ensureAudioRunning();
-    fetch('/api/state')
+    FocusFlowAuth.fetch('/api/state')
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -629,6 +629,8 @@
         render(data);
       })
       .catch(err => {
+        // No key or a refused key: the key prompt is showing instead.
+        if (err instanceof FocusFlowAuth.AuthError) return;
         console.error('Fetch failed', err);
         fetchFailures++;
         if (fetchFailures >= MAX_FETCH_FAILURES) {
