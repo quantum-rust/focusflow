@@ -22,7 +22,8 @@ as neutral background structure.
 - **Kiosk display**: an HTML/CSS/JS page shown full screen on an Android tablet
   (LineageOS) by the FocusFlow kiosk app in [`android/`](android/).
 - **Admin page**: a phone-friendly page where parents confirm tasks, flag
-  missed ones, mute sounds, set the household timezone and edit the schedule.
+  missed ones, mute sounds and set the household timezone. A second page shows
+  the week's schedule, where tasks are added, edited and deleted.
 - **Time**: all timing uses epoch milliseconds from the server's clock. Task
   times are worked out in the household timezone, so the result doesn't depend
   on any device's clock or timezone setting.
@@ -44,6 +45,7 @@ focusflow/
 ├── static/
 │   ├── index.html          # Kiosk display (tablet), styles inline
 │   ├── admin.html          # Admin page (phone), styles and script inline
+│   ├── schedule.html       # Weekly schedule; add/edit/delete tasks (phone)
 │   ├── js/
 │   │   ├── kiosk.js        # Kiosk logic (sound, time sync, rendering)
 │   │   └── admin.js        # Not currently loaded (admin.html has its own script)
@@ -110,6 +112,59 @@ Any kiosk browser that can autoplay sound also works: point it at
 Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
 5 seconds.
 
+The **Weekly schedule & tasks** link opens `/admin/schedule`. It shows the
+whole week as a table, Sunday first: one row per start time, one column per
+day, with each task in its person's colour and today's column highlighted. It
+scrolls sideways on a phone.
+
+Tasks are added and edited in a floating editor (a sheet along the bottom on
+a phone):
+
+- **Tap an empty part of a day** to add a task on that day at that row's time.
+  **+ Add task** adds one at any time.
+- **Tap a task** to edit or delete it. A task is one entry in the schedule, so
+  changes apply to every day it runs; untick days to drop them.
+- **Assignee** is a drop-down of the people in the schedule. Choose
+  **+ Add new person…** to type a new name and pick their colour.
+- Days are ticked one by one, with All days / Weekdays / Weekends shortcuts.
+
+Below the table, **Assignee Colours** lists each person. Tap their colour to
+choose from a palette of 32 distinct colours across the spectrum. Colours
+already in use show the person's initial, and ★ marks the free colours that
+stand out most from everyone else's. A new colour shows on the tablet within a
+second. New people get the best free colour by default. The tablet uses black
+or white text, whichever reads better on the colour.
+
+Each person also has a **colour vision** setting for a colour deficiency:
+
+| Setting | What it means |
+|---|---|
+| Typical colour vision | — |
+| Protanopia | No red cones: reds look dark, red and green look alike |
+| Deuteranopia | No green cones: red and green look alike |
+| Tritanopia | No blue cones: blue and green, yellow and pink look alike |
+| Achromatopsia | No colour at all: only light and dark |
+
+When a person has one of these:
+
+- **Their palette is chosen for their vision.** It is drawn from the 32
+  colours and lighter versions of them, keeping only colours that look
+  different from each other to them (checked with a colour-vision
+  simulation). The list is shorter the less they can tell apart: in
+  testing, 25 colours for protanopia and 5 shades for achromatopsia.
+- **Everyone else's palette adds 16 light tones**, since light against dark
+  is the difference a person with a colour deficiency is most likely to see.
+- **The palette marks clashes.** Colours that a person with a colour
+  deficiency may confuse with someone else's colour are striped, and each
+  person's row warns if their current colour is one of them.
+- **Show: As … sees it** previews the palette as each person with a colour
+  deficiency sees it.
+- **On the tablet,** that person's overdue tasks show diagonal stripes and a
+  **TIME'S UP** label instead of only a red timer.
+
+The page re-reads the schedule just before each save. If the task was changed
+on another phone in the meantime, the save is refused and the table reloads.
+
 ## Schedule Configuration (schedule.json)
 
 ```json
@@ -140,6 +195,8 @@ Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
 |-------|------|-------------|
 | timezone | string (optional) | Household timezone as an IANA name (e.g. `Australia/Perth`). Task times use this zone. If omitted, the server's timezone is used. Can be set from the admin page. |
 | color | string | Hex colour (`#RRGGBB`) for the person's task cards |
+| color_deficiency | string (optional) | `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia` if the person has a colour deficiency. Omit for typical colour vision. |
+| sight | string (optional) | `low` (low vision) or `none` (no sight): turns on spoken announcements. Omit for typical sight. |
 | beeps | integer | Number of beeps played when a task starts, so you can hear whose task it is |
 | sound | string (optional) | Path to a media file (`.mp3`/`.wav`/`.ogg`) under `static/` played when a task starts. If it's missing, the beeps play instead. |
 | complete_sound | string (optional) | Media file played when a task is completed. If it's missing, a rising chime plays instead. |
@@ -159,7 +216,7 @@ Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
 |-------|--------|-----------|
 | **IDLE** | — | Clock display. Shows the next 4 upcoming tasks across all people. |
 | **ACTIVE** | Person colour | The task is within its time window. A countdown is shown. |
-| **OVERTIME** | Person colour (red timer) | The time window has passed. The timer shows 0:00 in red until a parent resolves it. |
+| **OVERTIME** | Person colour (red timer) | The time window has passed. The timer shows 0:00 in red until a parent resolves it. For a person with a colour deficiency, the card is striped and says TIME'S UP instead. |
 | **COMPLETE** | Gold (#FFD700) | A parent confirmed it. Shown for `COMPLETE_EXPIRY_SECONDS` (default 10 s), then removed. |
 | **MISSED** | Red (#d32f2f, pulsing) | A parent flagged it as missed. Stays until a parent clears it or the day ends. |
 | **DONE** | — | Server-only. The task is in the day's done set and won't appear again. Never shown on the display. |
@@ -213,6 +270,7 @@ row, a reconnecting overlay appears.
 |----------|--------|-------------|
 | / | GET | Kiosk display page |
 | /admin | GET | Admin page |
+| /admin/schedule | GET | Weekly schedule page (add, edit and delete tasks) |
 | /api/schedule | GET | Returns the current schedule JSON |
 | /api/schedule | POST | Saves an updated schedule (validated) |
 | /api/time | GET | Server time (`iso`, `timestamp`, `timezone`) for clock sync |
@@ -259,6 +317,9 @@ the tablet within a second.
 - `timezone` (if present) must be a valid IANA timezone name
 - `color` must be a `#RRGGBB` hex colour
 - `beeps` must be an integer from 0 to 20
+- `color_deficiency` (if present) must be `protanopia`, `deuteranopia`, `tritanopia`
+  or `achromatopsia`
+- `sight` (if present) must be `low` or `none`
 - `sound` and `complete_sound` (if present) must be plain relative paths
   ending in `.mp3`, `.wav` or `.ogg`
 - `start` must be 24-hour `HH:MM`
@@ -282,6 +343,29 @@ the schedule. If a file is missing or won't play, synthesised tones are used
 instead.
 
 Each person's sounds can be muted from the admin page.
+
+### Spoken announcements (low vision and no sight)
+
+Set a person's **Sight** to **Low vision** or **No sight** on the weekly
+schedule page (`"sight": "low"` or `"none"` in the schedule). The tablet then
+reads that person's tasks aloud, starting with their name because the tablet
+is shared:
+
+| When | What it says |
+|---|---|
+| A task starts (after their start sound) | "Billy, time to brush teeth. 10 minutes." |
+| Time runs out | "Billy, time's up for shower. Waiting for a parent." |
+| A parent confirms it | "Well done Billy. Shower is complete." |
+| A parent marks it missed | "Billy, shower was missed." |
+
+**Tap to repeat:** tapping anywhere in the person's column (marked 🔊) repeats
+their current task, the time left and their next task. On the idle clock, a
+tap reads the next task for everyone with this setting. Muting a person stops
+the announcements, but a tap still works.
+
+In the FocusFlow kiosk app (version 1.1 or later), speech uses Android's
+text-to-speech, in the tablet's language and at its media volume. In a browser
+it uses the browser's own speech, if it has any.
 
 The Web Audio context is created the first time a sound plays, and is resumed
 on every poll if the browser has paused it. Normal browsers may block sound

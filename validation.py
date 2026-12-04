@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from config import HEX_COLOR_RE, SAFE_NAME_RE, SOUND_PATH_RE, TIME_RE, VALID_DAYS
+from config import COLOR_DEFICIENCY_TYPES, HEX_COLOR_RE, SIGHT_TYPES, SAFE_NAME_RE, SOUND_PATH_RE, TIME_RE, VALID_DAYS
 
 def _valid_tz(val) -> bool:
     """Check if a timezone string is valid IANA."""
@@ -57,6 +57,20 @@ def validate_schedule(data: Any) -> list[str]:
         color = cfg.get("color", "#6d4aff")
         if not isinstance(color, str) or not HEX_COLOR_RE.match(color):
             errors.append(f"Invalid color for '{person_name}': {color!r}")
+
+        color_deficiency = cfg.get("color_deficiency")
+        if color_deficiency is not None and color_deficiency not in COLOR_DEFICIENCY_TYPES:
+            errors.append(
+                f"Invalid color_deficiency for '{person_name}': {color_deficiency!r} "
+                f"(use one of {', '.join(COLOR_DEFICIENCY_TYPES)}, or leave it out)"
+            )
+
+        sight = cfg.get("sight")
+        if sight is not None and sight not in SIGHT_TYPES:
+            errors.append(
+                f"Invalid sight for '{person_name}': {sight!r} "
+                f"(use one of {', '.join(SIGHT_TYPES)}, or leave it out)"
+            )
 
         beeps = cfg.get("beeps", 1)
         if not isinstance(beeps, int) or beeps < 0 or beeps > 20:

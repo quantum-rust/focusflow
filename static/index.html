@@ -26,6 +26,9 @@
   #tasks-container { display: none; flex: 1; flex-direction: row; gap: 1vw; width: 100%; padding: 1vh 1vw; overflow: hidden; }
   #tasks-container.visible { display: flex; }
   .person-col { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-width: 0; overflow: hidden; }
+  /* Low vision / no sight: the column is a tap target that repeats its tasks aloud. */
+  .person-col.speaks { cursor: pointer; }
+  .person-col.speaks:active { filter: brightness(1.2); }
   .person-heading { font-size: 1.5vw; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: #fff; text-align: center; margin-bottom: 1vh; padding: 0.5vh; background: rgba(0, 0, 0, 0.2); border-radius: 0.5vw 0.5vw 0 0; opacity: 0.9; }
   .task-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5vh; border-radius: 1vw; transition: all 0.3s ease; position: relative; overflow: hidden; margin-top: 0; }
   .task-card.active { flex: 3; color: #fff; box-shadow: 0 0.5vw 1vw rgba(0, 0, 0, 0.3); }
@@ -33,6 +36,9 @@
   .task-card.missed { flex: 3; background-color: #d32f2f; color: #fff; box-shadow: 0 0.5vw 1vw rgba(0, 0, 0, 0.3); animation: pulse 1s infinite; }
   .task-card.upcoming { flex: 1; background-color: rgba(255, 255, 255, 0.05); color: #ECEFF1; border: 1px solid rgba(255, 255, 255, 0.1); padding: 0.8vh; }
   .task-card.free { flex: 1; background-color: rgba(255, 255, 255, 0.03); color: #ECEFF1; border: 1px solid rgba(255, 255, 255, 0.05); padding: 0.8vh; }
+  /* Overtime for a person with a colour deficiency: stripes and a label, not red alone. */
+  .task-card.overtime-cvd { background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.35) 0 1.5vw, transparent 1.5vw 3vw); }
+  .card-alert { font-size: 2.5vw; font-weight: 900; letter-spacing: 0.1em; background: #fff; color: #111; border: 0.3vw solid #111; padding: 0.3vh 1.2vw; border-radius: 0.5vw; margin-bottom: 1vh; }
   @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
   .card-person { font-size: 1.8vw; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.5vh; opacity: 0.8; }
   .card-task { font-size: 3.5vw; font-weight: 900; margin-bottom: 0.5vh; line-height: 1.1; }

@@ -116,6 +116,8 @@ def compute_person_state(
     beeps = person_cfg.get("beeps", 1)
     sound = person_cfg.get("sound")
     complete_sound = person_cfg.get("complete_sound")
+    color_deficiency = person_cfg.get("color_deficiency")
+    sight = person_cfg.get("sight")
 
     done_key = f"done:{person_name}:{day_key}"
     done_tasks: set[str] = set(redis_client.smembers(done_key))
@@ -195,6 +197,8 @@ def compute_person_state(
         "active_task": active_task,
         "upcoming": next_tasks,
         "color": color,
+        "color_deficiency": color_deficiency,
+        "sight": sight,
         "beeps": beeps,
         "sound": sound,
         "complete_sound": complete_sound,

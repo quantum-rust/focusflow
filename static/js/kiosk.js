@@ -57,8 +57,13 @@
   /** Offset (ms) between server time and client time. */
   let serverTimeOffset = 0;
 
-  /** Previous per-person states for audio transition detection. */
-  const prevStates = {};
+  /**
+   * Which tasks each person's sounds last played for:
+   * {person: {active: taskKey or null, complete: taskKey or null}}.
+   * Tracked per task, not per person state, so a new task still gets its
+   * start sound while an older one is overdue or missed.
+   */
+  const soundedTasks = {};
 
   /** Last good /api/state payload (for offline cache + fallback render). */
   let lastGoodData = null;
@@ -102,14 +107,18 @@
     }
   }
 
+  /** Returns how long the beeps take, in ms. */
   function playBeeps(beepCount = 1) {
     playTone(660, 120, beepCount, 270);
+    return beepCount * 270;
   }
 
+  /** Returns how long the chime takes, in ms. */
   function playAscendingTone() {
     playTone(523, 150, 1);
     setTimeout(() => playTone(659, 150, 1), 200);
     setTimeout(() => playTone(784, 300, 1), 400);
+    return 700;
   }
 
   /**
@@ -117,15 +126,21 @@
    * if the file is missing, the path is null, or playback fails.
    */
   function playSoundWithFallback(soundPath, fallbackFn) {
-    if (soundPath) {
+    // Resolves when the sound has finished (or after 10 s at most), so a
+    // spoken announcement can follow it instead of talking over it.
+    return new Promise(resolve => {
+      const fallback = () => setTimeout(resolve, fallbackFn() || 0);
+      if (!soundPath) { fallback(); return; }
       const audio = new Audio(soundPath);
+      const cap = setTimeout(resolve, 10000);
+      const done = () => { clearTimeout(cap); resolve(); };
+      audio.addEventListener('ended', done);
       audio.play().catch(err => {
         console.warn(`Media playback failed (${soundPath}), using fallback.`, err);
-        fallbackFn();
+        clearTimeout(cap);
+        fallback();
       });
-    } else {
-      fallbackFn();
-    }
+    });
   }
 
   /**
@@ -133,8 +148,8 @@
    */
   function playActivationSound(person, soundPath, beepCount = 1) {
     initAudio();
-    if (isMuted(person)) return;
-    playSoundWithFallback(soundPath, () => playBeeps(beepCount));
+    if (isMuted(person)) return Promise.resolve();
+    return playSoundWithFallback(soundPath, () => playBeeps(beepCount));
   }
 
   /**
@@ -142,8 +157,8 @@
    */
   function playCompleteSound(person, soundPath) {
     initAudio();
-    if (isMuted(person)) return;
-    playSoundWithFallback(soundPath, playAscendingTone);
+    if (isMuted(person)) return Promise.resolve();
+    return playSoundWithFallback(soundPath, playAscendingTone);
   }
 
   /** Per-person mute flags, as reported by the server in /api/state. */
@@ -154,6 +169,123 @@
    */
   function isMuted(person) {
     return mutedByPerson[person] === true;
+  }
+
+  // --- SPEECH (people with low vision or no sight) -------------------------
+
+  /** A person whose tasks are spoken: schedule "sight" is "low" or "none". */
+  function speaks(p) {
+    return p.sight === 'low' || p.sight === 'none';
+  }
+
+  /**
+   * Say something aloud. In the FocusFlow kiosk app this uses Android's
+   * text-to-speech (the FocusFlowKiosk bridge); in a browser, the Web
+   * Speech API if it has one. `now` drops anything still queued first.
+   */
+  function speak(text, now = false) {
+    const bridge = window.FocusFlowKiosk;
+    try {
+      if (bridge && typeof bridge.speak === 'function') {
+        if (now) bridge.speakNow(text); else bridge.speak(text);
+        return;
+      }
+    } catch (e) {
+      console.warn('Kiosk speech failed', e);
+    }
+    if ('speechSynthesis' in window) {
+      if (now) window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    }
+  }
+
+  const sayName = p => p.person.replace(/_/g, ' ');
+  // Task names are often in capitals; lower case stops them being spelt out.
+  const sayTask = t => t.task.toLowerCase();
+
+  function sayMinutes(ms) {
+    const m = Math.ceil(ms / 60000);
+    if (m <= 1) return ms > 0 ? 'less than a minute' : 'no time';
+    if (m < 60) return `${m} minutes`;
+    const h = Math.floor(m / 60), rem = m % 60;
+    return `${h} hour${h > 1 ? 's' : ''}` + (rem ? ` ${rem} minutes` : '');
+  }
+
+  /** "16:30" -> "4:30 PM", which speech engines read naturally. */
+  function sayClock(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    return `${((h + 11) % 12) + 1}${m ? `:${pad2(m)}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  }
+
+  /** What is said when a task changes state. */
+  function announcement(p, t, st) {
+    const name = sayName(p), task = sayTask(t);
+    if (st === 'active') return `${name}, time to ${task}. ${sayMinutes(t.end_ms - now())}.`;
+    if (st === 'overtime') return `${name}, time's up for ${task}. Waiting for a parent.`;
+    if (st === 'complete') return `Well done ${name}. ${task} is complete.`;
+    if (st === 'missed') return `${name}, ${task} was missed.`;
+    return null;
+  }
+
+  /** Everything about a person's tasks right now, for tap-to-repeat. */
+  function statusText(p) {
+    const parts = [`${sayName(p)}.`];
+    const at = p.attention_task;
+    if (at) {
+      if (p.attention_state === 'overtime') parts.push(`Time's up for ${sayTask(at)}. Waiting for a parent.`);
+      else if (p.attention_state === 'missed') parts.push(`${sayTask(at)} was missed.`);
+      else if (p.attention_state === 'complete') parts.push(`${sayTask(at)} is complete.`);
+    }
+    if (p.active_task) {
+      parts.push(`Now: ${sayTask(p.active_task)}, ${sayMinutes(p.active_task.end_ms - now())} left.`);
+    }
+    const next = p.upcoming.find(u => u.start_ms > now());
+    if (next) {
+      parts.push(`Next: ${sayTask(next)} at ${sayClock(next.start)}, in ${sayMinutes(next.start_ms - now())}.`);
+    } else if (!p.active_task && !at) {
+      parts.push('No more tasks today.');
+    }
+    return parts.join(' ');
+  }
+
+  /** The tasks a person's start and completion sounds belong to right now. */
+  function soundKeys(p) {
+    return {
+      active: p.active_task ? taskKey(p.active_task) : null,
+      complete: p.attention_state === 'complete' && p.attention_task
+        ? taskKey(p.attention_task) : null,
+    };
+  }
+
+  /** Last announced state of each task, per person: {person: {key: state}}. */
+  const spokenStates = {};
+  const taskKey = t => `${t.task}|${t.start_ms}`;
+
+  function taskStates(p) {
+    const cur = {};
+    if (p.active_task) cur[taskKey(p.active_task)] = ['active', p.active_task];
+    if (p.attention_task && p.attention_state) {
+      cur[taskKey(p.attention_task)] = [p.attention_state, p.attention_task];
+    }
+    return cur;
+  }
+
+  /**
+   * Announce each task that has changed state since the last poll, after
+   * the person's sound (if one is playing) has finished. Muted people
+   * aren't announced, but can still tap to hear.
+   */
+  function announceChanges(p, afterSound) {
+    const prev = spokenStates[p.person];
+    const cur = taskStates(p);
+    spokenStates[p.person] = Object.fromEntries(
+      Object.entries(cur).map(([k, [st]]) => [k, st]));
+    if (!speaks(p) || isMuted(p.person)) return;
+    const lines = Object.entries(cur)
+      .filter(([k, [st]]) => !prev || prev[k] !== st)
+      .map(([, [st, t]]) => announcement(p, t, st))
+      .filter(Boolean);
+    if (lines.length) afterSound.then(() => lines.forEach(line => speak(line)));
   }
 
   // --- TIME SYNC -----------------------------------------------------------
@@ -200,6 +332,22 @@
   /**
    * Create a DOM element with attributes and children in one call.
    */
+  /**
+   * Black or white text, whichever reads better on a person's colour.
+   * Light colours are offered to people with a colour deficiency, so text can't
+   * always be white.
+   */
+  function textColourOn(hex) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return '#fff';
+    const [r, g, b] = [1, 3, 5].map(i => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    // Contrast with white is (1.05)/(y+0.05); with black (y+0.05)/0.05.
+    return (y + 0.05) / 0.05 > 1.05 / (y + 0.05) ? '#111' : '#fff';
+  }
+
   function el(tag, opts = {}) {
     const node = document.createElement(tag);
     if (opts.className) node.className = opts.className;
@@ -289,9 +437,21 @@
         el('div', { className: 'card-task', text: at.task }),
         el('div', { className: 'card-complete-label', text: 'MISSED' }),
       );
+    } else if (p.color_deficiency) {
+      // Overtime for a person with a colour deficiency: a red timer may not stand out,
+      // so use stripes and a TIME'S UP label instead of colour alone.
+      card.classList.add('overtime-cvd');
+      card.style.backgroundColor = p.color;
+      card.style.color = textColourOn(p.color);
+      card.append(
+        el('div', { className: 'card-alert', text: '\u23F0 TIME\u2019S UP' }),
+        el('div', { className: 'card-task', text: at.task }),
+        el('div', { className: 'card-next', text: 'Waiting for parent' }),
+      );
     } else {
       // Overtime — persistent red timer until parent resolves.
       card.style.backgroundColor = p.color;
+      card.style.color = textColourOn(p.color);
       card.append(
         el('div', { className: 'card-task', text: at.task }),
         el('div', {
@@ -346,8 +506,14 @@
       // Column heading.
       col.appendChild(el('div', {
         className: 'person-heading',
-        text: p.person.replace(/_/g, ' ').toUpperCase(),
+        text: p.person.replace(/_/g, ' ').toUpperCase() + (speaks(p) ? ' \uD83D\uDD0A' : ''),
       }));
+
+      // Low vision / no sight: tap anywhere in the column to hear it again.
+      if (speaks(p)) {
+        col.classList.add('speaks');
+        col.addEventListener('click', () => speak(statusText(p), true));
+      }
 
       // 1. Attention card (overtime / missed / complete) — top slot.
       const attentionCard = buildAttentionCard(p);
@@ -358,6 +524,7 @@
         const at = p.active_task;
         const card = el('div', { className: 'task-card active' });
         card.style.backgroundColor = p.color;
+        card.style.color = textColourOn(p.color);
         card.append(
           el('div', { className: 'card-task', text: at.task }),
           el('div', {
@@ -440,16 +607,20 @@
 
         data.forEach(p => { mutedByPerson[p.person] = p.muted === true; });
 
-        // Audio: detect state transitions per person.
+        // Audio: detect state transitions per person, then speak any
+        // announcements once that person's sound has finished.
         data.forEach(p => {
-          const prev = prevStates[p.person];
-          if (p.state === 'active' && prev !== 'active') {
-            playActivationSound(p.person, p.sound, p.beeps);
+          const prev = soundedTasks[p.person] || {};
+          const cur = soundKeys(p);
+          let sound = Promise.resolve();
+          if (cur.active && cur.active !== prev.active) {
+            sound = playActivationSound(p.person, p.sound, p.beeps);
           }
-          if (p.state === 'complete' && prev !== 'complete') {
-            playCompleteSound(p.person, p.complete_sound);
+          if (cur.complete && cur.complete !== prev.complete) {
+            sound = sound.then(() => playCompleteSound(p.person, p.complete_sound));
           }
-          prevStates[p.person] = p.state;
+          soundedTasks[p.person] = cur;
+          announceChanges(p, sound);
         });
 
         // Render fresh state and cache it.
@@ -486,7 +657,9 @@
       if (cached && Array.isArray(cached.data)) {
         // Seed transition tracking so no stale audio fires on reconnect.
         cached.data.forEach(p => {
-          prevStates[p.person] = p.state;
+          soundedTasks[p.person] = soundKeys(p);
+          spokenStates[p.person] = Object.fromEntries(
+            Object.entries(taskStates(p)).map(([k, [st]]) => [k, st]));
         });
         // Only render from cache if the first live poll hasn't arrived yet.
         if (!lastGoodData) {
@@ -516,6 +689,13 @@
   syncTime().then(tick);
   setInterval(tick, POLL_INTERVAL_MS);
   setInterval(syncTime, TIME_SYNC_INTERVAL_MS);
+
+  // On the idle clock, a tap reads out the next task for everyone whose
+  // tasks are spoken.
+  elIdleView.addEventListener('click', () => {
+    const people = (lastGoodData || []).filter(speaks);
+    if (people.length) speak(people.map(statusText).join(' '), true);
+  });
 
   document.addEventListener('click', enterFullscreen);
   document.addEventListener('touchstart', enterFullscreen);

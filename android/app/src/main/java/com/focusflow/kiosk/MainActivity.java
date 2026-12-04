@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +16,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -25,6 +27,8 @@ import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 
+import java.util.Locale;
+
 /**
  * Full-screen kiosk that shows the FocusFlow display page.
  *
@@ -32,6 +36,9 @@ import android.widget.FrameLayout;
  * - Sound plays without a tap: media autoplay needs no user gesture.
  * - If the server can't be reached, a holding screen shows and the page
  *   is retried every few seconds until the Pi answers.
+ * - The page can speak through Android's text-to-speech, via the
+ *   FocusFlowKiosk JavaScript bridge (for people with low vision or no
+ *   sight).
  */
 public class MainActivity extends Activity {
 
@@ -49,6 +56,10 @@ public class MainActivity extends Activity {
     private WebView webView;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private int utteranceId = 0;
     private final Runnable reload = () -> {
         if (webView != null) webView.loadUrl(KIOSK_URL);
     };
@@ -75,9 +86,44 @@ public class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { });
         }
 
+        tts = new TextToSpeech(this, status -> {
+            if (status != TextToSpeech.SUCCESS) {
+                Log.w(TAG, "Text-to-speech unavailable (status " + status + ")");
+                return;
+            }
+            int lang = tts.setLanguage(Locale.getDefault());
+            if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
+                Log.w(TAG, "No text-to-speech voice for " + Locale.getDefault() + "; using the engine default");
+            }
+            ttsReady = true;
+        });
+
         createWebView();
         webView.loadUrl(KIOSK_URL);
         hideSystemUi();
+    }
+
+    /**
+     * Speech for the page: window.FocusFlowKiosk.speak(text) queues text,
+     * speakNow(text) drops anything queued and says it straight away.
+     * Called on a WebView background thread; TextToSpeech is thread-safe.
+     */
+    private class SpeechBridge {
+        @JavascriptInterface
+        public void speak(String text) { say(text, TextToSpeech.QUEUE_ADD); }
+
+        @JavascriptInterface
+        public void speakNow(String text) { say(text, TextToSpeech.QUEUE_FLUSH); }
+
+        @JavascriptInterface
+        public boolean isReady() { return ttsReady; }
+    }
+
+    private void say(String text, int mode) {
+        TextToSpeech engine = tts;  // may be cleared by onDestroy on another thread
+        if (!ttsReady || engine == null || text == null || text.isEmpty()) return;
+        if (text.length() > 500) text = text.substring(0, 500);
+        engine.speak(text, mode, null, "ff-" + (utteranceId++));
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -101,6 +147,7 @@ public class MainActivity extends Activity {
         webView.setLongClickable(false);
         webView.setOnLongClickListener(v -> true);       // no text-select popups
 
+        webView.addJavascriptInterface(new SpeechBridge(), "FocusFlowKiosk");
         webView.setWebViewClient(new KioskClient());
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -209,6 +256,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (tts != null) {
+            tts.shutdown();
+            tts = null;
+            ttsReady = false;
+        }
         if (webView != null) {
             root.removeView(webView);
             webView.destroy();

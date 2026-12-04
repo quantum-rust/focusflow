@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Android 11+: lets the app find the text-to-speech engine. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- usesCleartextTraffic: the FocusFlow server is plain HTTP on the LAN. -->
     <application
         android:allowBackup="false"

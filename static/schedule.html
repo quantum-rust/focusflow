@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FocusFlow Weekly Schedule</title>
+<style>
+  :root { --primary: #6d4aff; --bg: #f5f5f5; --card-bg: #ffffff; --text: #333; --danger: #d32f2f; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 1rem; color: var(--primary); }
+  .nav { margin-bottom: 1rem; }
+  .nav a { color: var(--primary); font-weight: 600; text-decoration: none; }
+  .section { margin-bottom: 2rem; background: var(--card-bg); padding: 1rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.25rem; margin-bottom: 0.5rem; }
+  .section-title { font-weight: 700; font-size: 1.1rem; }
+  .hint { font-size: 0.85rem; color: #666; margin: 0 0 0.5rem; }
+
+  /* Week table: scrolls sideways on a phone, time column stays put. */
+  .week-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.week { border-collapse: collapse; width: 100%; min-width: 840px; table-layout: fixed; }
+  .week th, .week td { border: 1px solid #e0e0e0; vertical-align: top; padding: 0.25rem; }
+  .week thead th { background: #fafafa; font-size: 0.85rem; padding: 0.5rem 0.25rem; }
+  .week thead th.today { background: var(--primary); color: #fff; }
+  .week td.day { cursor: pointer; height: 2.5rem; }
+  .week td.day:hover { background: #ede8ff; }
+  .week td.today { background: #f3f0ff; }
+  .week th.time, .week td.time { width: 3.5rem; position: sticky; left: 0; background: #fafafa; font-size: 0.8rem; font-weight: 600; text-align: center; z-index: 1; }
+  .chip { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: none; border-left: 4px solid var(--primary); background: #f7f7f7; border-radius: 4px; padding: 0.2rem 0.3rem; margin-bottom: 0.25rem; font-size: 0.75rem; line-height: 1.2; overflow-wrap: break-word; }
+  .chip:hover { background: #e9e9e9; }
+  .chip:last-child { margin-bottom: 0; }
+  .chip-task { font-weight: 600; display: block; }
+  .chip-meta { color: #666; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.75rem; font-size: 0.85rem; }
+  .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; vertical-align: middle; margin-right: 0.25rem; }
+  .empty { padding: 1rem; color: #666; }
+  .page-msg { font-size: 0.9rem; min-height: 1.2em; margin-top: 0.5rem; color: #2e7d32; }
+  .page-msg.error { color: #c62828; }
+
+  /* Assignee colours */
+  .people { list-style: none; padding: 0; margin: 0; }
+  .person-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid #eee; }
+  .person-row:last-child { border-bottom: none; }
+  .person-info { flex: 1; min-width: 8rem; }
+  .person-name { font-weight: 600; }
+  .person-count { font-size: 0.85rem; color: #666; }
+  .person-warn { font-size: 0.8rem; color: #b26a00; margin-top: 0.15rem; }
+  .person-row select { width: auto; font-size: 0.9rem; padding: 0.35rem; }
+  .colour-btn { width: 3rem; height: 2.4rem; flex: none; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 0 0 1px #bbb; cursor: pointer; padding: 0; }
+
+  /* 32-colour palette */
+  .palette-pop { z-index: 13; width: 22rem; }
+  #pal-backdrop { z-index: 12; background: rgba(0, 0, 0, 0.15); }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.35rem; }
+  .swatch-btn { position: relative; aspect-ratio: 1; border: none; border-radius: 6px; cursor: pointer; padding: 0; color: #fff; font-weight: 700; font-size: 0.75rem; }
+  .swatch-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .swatch-btn.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--text); }
+  .swatch-btn.selected::after { content: '\2713'; font-size: 1.1rem; }
+  /* Might look like another person's colour to a person with a colour deficiency. */
+  .swatch-btn.clash { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 3px, transparent 3px 7px); }
+  .swatch-btn .taken { position: absolute; left: 2px; bottom: 1px; font-size: 0.65rem; text-shadow: 0 0 2px #000; }
+  .swatch-btn.best::before { content: '\2605'; position: absolute; right: 2px; top: 0; font-size: 0.7rem; text-shadow: 0 0 2px #000; }
+  .see-as { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.6rem; font-size: 0.8rem; align-items: center; }
+  .see-as button { border: 1px solid #ccc; background: #fff; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; cursor: pointer; }
+  .see-as button[aria-pressed=true] { background: var(--text); border-color: var(--text); color: #fff; }
+  .pal-note { font-size: 0.8rem; color: #555; margin: 0.75rem 0 0; }
+  .pal-note .ex { display: inline-block; width: 0.9rem; height: 0.9rem; vertical-align: middle; border-radius: 3px; background: #546e7a repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 3px, transparent 3px 7px); }
+
+  /* Floating task editor */
+  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.25); z-index: 10; }
+  .popover { position: fixed; z-index: 11; width: 20rem; max-width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); overflow-y: auto; box-sizing: border-box; background: var(--card-bg); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); padding: 1rem; }
+  .popover[hidden], .backdrop[hidden], [hidden] { display: none !important; }
+  /* Phones: a sheet along the bottom of the screen. */
+  @media (max-width: 600px) {
+    .popover { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-width: none; max-height: 85vh; border-radius: 12px 12px 0 0; }
+  }
+  .pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+  .pop-title { font-weight: 700; font-size: 1.05rem; color: var(--primary); }
+  .pop-close { background: none; border: none; font-size: 1.4rem; line-height: 1; cursor: pointer; color: #666; padding: 0 0.25rem; }
+  .editor-form { display: grid; gap: 0.5rem; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .new-person { display: grid; grid-template-columns: 1fr 3rem; gap: 0.5rem; align-items: center; }
+  input, select { padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; font-size: 1rem; background: #fff; }
+  .field-label { font-size: 0.8rem; color: #666; margin-bottom: -0.25rem; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.25rem; }
+  .days label { display: flex; flex-direction: column; align-items: center; font-size: 0.75rem; padding: 0.25rem 0; border: 1px solid #ddd; border-radius: 4px; }
+  .days input { width: auto; margin: 0.25rem 0 0; }
+  .presets, .actions { display: flex; gap: 0.5rem; }
+  .btn { border: none; padding: 0.5rem 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+  .btn-light { background: #eee; color: var(--text); flex: 1; }
+  .btn-primary { background: var(--primary); color: white; flex: 2; }
+  .btn-danger { background: var(--danger); color: white; flex: 1; }
+  .btn-add { background: var(--primary); color: white; font-size: 0.85rem; padding: 0.35rem 0.75rem; }
+  .form-msg { font-size: 0.9rem; min-height: 1.2em; color: #c62828; }
+</style>
+</head>
+<body>
+<div class="nav"><a href="/admin">&larr; Admin</a></div>
+<h1>Weekly Schedule</h1>
+
+<div class="section">
+  <div class="section-head">
+    <div class="section-title">This Week</div>
+    <button type="button" class="btn btn-add" id="add-btn">+ Add task</button>
+  </div>
+  <p class="hint">Tap a task to edit it, or an empty part of a day to add one at that time.</p>
+  <div id="week" class="week-wrap"><div class="empty">Loading schedule...</div></div>
+  <div id="legend" class="legend"></div>
+  <div id="page-msg" class="page-msg" role="status"></div>
+</div>
+
+<div class="section">
+  <div class="section-head">
+    <div class="section-title">Assignee Colours &amp; Sight</div>
+  </div>
+  <p class="hint">Tap a colour to change it. It's used for the person's task cards, here and on the tablet.
+    If a person has a colour deficiency, choose their type of colour vision: the palette then marks colours
+    they may confuse, can show itself as they see it, and the tablet adds stripes and a TIME'S UP
+    label to their overdue tasks. For a person with low vision or no sight, the tablet speaks their
+    tasks aloud, and tapping their part of the screen repeats them.</p>
+  <ul class="people" id="people"><li class="empty">Loading...</li></ul>
+  <div id="colour-msg" class="page-msg" role="status"></div>
+</div>
+
+<div class="backdrop" id="backdrop" hidden></div>
+<div class="backdrop" id="pal-backdrop" hidden></div>
+<div class="popover palette-pop" id="palette" role="dialog" aria-modal="true" aria-labelledby="pal-title" hidden>
+  <div class="pop-head">
+    <div class="pop-title" id="pal-title">Choose a colour</div>
+    <button type="button" class="pop-close" id="pal-close" aria-label="Close">&times;</button>
+  </div>
+  <div class="see-as" id="see-as" hidden></div>
+  <div class="swatches" id="swatches"></div>
+  <p class="pal-note" id="pal-note" hidden></p>
+</div>
+<div class="popover" id="popover" role="dialog" aria-modal="true" aria-labelledby="pop-title" hidden>
+  <div class="pop-head">
+    <div class="pop-title" id="pop-title">Add Task</div>
+    <button type="button" class="pop-close" id="pop-close" aria-label="Close">&times;</button>
+  </div>
+  <form id="task-form" class="editor-form">
+    <div class="field-label">Assignee</div>
+    <select id="edit-person" required aria-label="Assignee"></select>
+    <div class="new-person" id="new-person" hidden>
+      <input type="text" id="new-person-name" placeholder="New person's name"
+             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only"
+             aria-label="New person's name">
+      <button type="button" class="colour-btn" id="new-person-color" aria-label="New person's colour"></button>
+    </div>
+    <div class="field-label">Task</div>
+    <input type="text" id="edit-task" placeholder="Task name" required
+           pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only"
+           aria-label="Task name">
+    <div class="form-row">
+      <input type="time" id="edit-start" required aria-label="Start time">
+      <input type="number" id="edit-duration" placeholder="Minutes" min="1" required aria-label="Duration in minutes">
+    </div>
+    <div class="field-label">Days</div>
+    <div class="days" id="edit-days"></div>
+    <div class="presets">
+      <button type="button" class="btn btn-light" data-preset="all">All days</button>
+      <button type="button" class="btn btn-light" data-preset="weekday">Weekdays</button>
+      <button type="button" class="btn btn-light" data-preset="weekend">Weekends</button>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-danger" id="delete-btn" hidden>Delete</button>
+      <button type="submit" class="btn btn-primary" id="save-btn">Save</button>
+    </div>
+    <div id="form-msg" class="form-msg" role="alert"></div>
+  </form>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // The week starts on Sunday. Keys match the schedule's `days` values.
+  const WEEK = [
+    ['sun', 'Sun'], ['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'],
+    ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'],
+  ];
+  const ALL_DAYS = WEEK.map(([k]) => k);
+  const PRESETS = {
+    all: ALL_DAYS,
+    weekday: ['mon', 'tue', 'wed', 'thu', 'fri'],
+    weekend: ['sun', 'sat'],
+  };
+  const DEFAULT_COLOR = '#6d4aff';
+
+  // 32 colours across the spectrum: two rows of mid tones, then two rows of
+  // deep tones in the same hue order. All are dark enough for the tablet's
+  // white text, and no two are closer than about 12 (CIE76 delta E).
+  const PALETTE = [
+    ['Magenta', '#b0007a'], ['Rose', '#c2185b'], ['Brick', '#bf360c'], ['Orange', '#d35400'],
+    ['Mustard', '#8a6d00'], ['Olive', '#76750f'], ['Leaf', '#558b2f'], ['Green', '#2e7d32'],
+    ['Jade', '#00875a'], ['Teal', '#00796b'], ['Cyan', '#00838f'], ['Sky', '#0277bd'],
+    ['Blue', '#1976d2'], ['Indigo', '#3949ab'], ['Violet', '#5e35b1'], ['Purple', '#8e24aa'],
+    ['Wine', '#880e4f'], ['Maroon', '#7a1f1f'], ['Burnt orange', '#9a4100'], ['Brown', '#6d4c41'],
+    ['Dark olive', '#4f5410'], ['Moss', '#4a6b00'], ['Forest', '#0b3d1a'], ['Pine', '#005e3f'],
+    ['Dark teal', '#004d40'], ['Petrol', '#006064'], ['Ocean', '#01579b'], ['Navy', '#002f6c'],
+    ['Midnight', '#1a237e'], ['Plum', '#3d0f5c'], ['Slate', '#546e7a'], ['Charcoal', '#37474f'],
+  ];
+  // Colour vision types (schedule "color_deficiency"): label and what is lost.
+  const VISION = {
+    protanopia: { label: 'Protanopia', hint: 'no red cones: reds look dark, red and green look alike' },
+    deuteranopia: { label: 'Deuteranopia', hint: 'no green cones: red and green look alike' },
+    tritanopia: { label: 'Tritanopia', hint: 'no blue cones: blue and green, yellow and pink look alike' },
+    achromatopsia: { label: 'Achromatopsia', hint: 'no colour at all: only light and dark' },
+  };
+  // Sight types (schedule "sight"). Low vision and no sight both turn on
+  // spoken announcements and tap-to-repeat on the tablet.
+  const SIGHT = { '': 'Typical sight', low: 'Low vision', none: 'No sight' };
+  const visionOf = cfg => (cfg && VISION[cfg.color_deficiency] ? cfg.color_deficiency : null);
+
+  // --- How colours look with each vision type. Protanopia, deuteranopia and
+  // tritanopia use Machado et al. (2009) at full severity; achromatopsia
+  // keeps only luminance. Colours closer than CLASH_DE (CIE76 delta E in
+  // Lab) may be hard to tell apart.
+  const CLASH_DE = 20;
+  const CVD = {
+    protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+    deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+    tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+  };
+  function linRgb(hex) {
+    return [1, 3, 5].map(i => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+  }
+  // Linear RGB as seen with `vision` (null = typical).
+  function simLin(hex, vision) {
+    const v = linRgb(hex);
+    if (!vision) return v;
+    if (vision === 'achromatopsia') {
+      const y = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+      return [y, y, y];
+    }
+    return CVD[vision].map(r => Math.min(1, Math.max(0, r[0] * v[0] + r[1] * v[1] + r[2] * v[2])));
+  }
+  function lab([r, g, b]) {
+    const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  }
+  // The colour as a hex string as it would look with `vision`, for previews.
+  function simHex(hex, vision) {
+    return '#' + simLin(hex, vision).map(c => {
+      const s = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+      return Math.round(Math.min(1, Math.max(0, s)) * 255).toString(16).padStart(2, '0');
+    }).join('');
+  }
+  function distance(a, b, vision) {
+    const p = lab(simLin(a, vision)), q = lab(simLin(b, vision));
+    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  }
+  const viewersIn = schedules => Object.keys(schedules).filter(v => visionOf(schedules[v]));
+  // Who might mix up `colour` (for `person`) with another person's colour?
+  // Returns [{other, viewer}], checked for each person with a colour deficiency.
+  function clashes(person, colour, schedules) {
+    const out = [];
+    const viewers = viewersIn(schedules);
+    for (const other of Object.keys(schedules)) {
+      if (other === person) continue;
+      const oc = schedules[other].color || DEFAULT_COLOR;
+      for (const v of viewers) {
+        if (distance(colour, oc, schedules[v].color_deficiency) < CLASH_DE) { out.push({ other, viewer: v }); break; }
+      }
+    }
+    return out;
+  }
+  // How distinct `colour` is from everyone else's, for the person who sees
+  // it worst: typical vision plus the vision of each person with a colour deficiency.
+  function distinctness(person, colour, schedules) {
+    const visions = [null, ...new Set(viewersIn(schedules).map(v => schedules[v].color_deficiency))];
+    let worst = Infinity;
+    for (const other of Object.keys(schedules)) {
+      if (other === person) continue;
+      const oc = schedules[other].color || DEFAULT_COLOR;
+      for (const vis of visions) worst = Math.min(worst, distance(colour, oc, vis));
+    }
+    return worst;
+  }
+  // The few unused colours that stand out most from everyone else's.
+  function bestPicks(person, schedules, n = 4, colours = PALETTE) {
+    const used = new Set(Object.keys(schedules).filter(p => p !== person)
+      .map(p => (schedules[p].color || '').toLowerCase()));
+    return colours.map(([, h]) => h).filter(h => !used.has(h))
+      .map(h => [h, distinctness(person, h, schedules)])
+      .sort((x, y) => y[1] - x[1]).slice(0, n).map(([h]) => h);
+  }
+  // "Billy may confuse this with Sam's colour" / "...with their own colour"
+  const clashText = x => `${displayName(x.viewer)} may confuse this with ` +
+    (x.viewer === x.other ? 'their own colour' : `${displayName(x.other)}'s colour`);
+  // Lighter versions of the palette (55% white). The tablet switches to
+  // dark text on these. They are offered to people with a colour deficiency, for whom
+  // light against dark is often the clearest difference.
+  const LIGHT = PALETTE.map(([n, h]) => [`Light ${n.toLowerCase()}`, '#' + [1, 3, 5].map(i =>
+    Math.round(parseInt(h.slice(i, i + 2), 16) * 0.45 + 255 * 0.55).toString(16).padStart(2, '0')).join('')]);
+  const POOL = [...PALETTE, ...LIGHT];
+  const colourName = hex => (POOL.find(([, h]) => h === hex.toLowerCase()) || [hex])[0];
+
+  // A palette for one type of colour vision: colours from POOL picked one
+  // at a time, each as different as possible (as that person sees them)
+  // from those already picked, stopping at 32 or when the next would be
+  // closer than MIN_STEP to one already picked. Fewer colours means fewer
+  // differences that person can see.
+  const MIN_STEP = 10;
+  const tailored = {};
+  function paletteFor(vision) {
+    if (!vision) return PALETTE;
+    if (tailored[vision]) return tailored[vision];
+    const seen = POOL.map(([n, h]) => ({ n, h, lab: lab(simLin(h, vision)) }));
+    const d = (a, b) => Math.hypot(a.lab[0] - b.lab[0], a.lab[1] - b.lab[1], a.lab[2] - b.lab[2]);
+    // Start from the colour they see as darkest, then spread out.
+    const picked = [seen.reduce((a, b) => (b.lab[0] < a.lab[0] ? b : a))];
+    while (picked.length < 32) {
+      let best = null, bestD = -1;
+      for (const c of seen) {
+        if (picked.includes(c)) continue;
+        const m = Math.min(...picked.map(q => d(c, q)));
+        if (m > bestD) { best = c; bestD = m; }
+      }
+      if (!best || bestD < MIN_STEP) break;
+      picked.push(best);
+    }
+    // Show them in the usual palette order: mid, deep, then light tones.
+    tailored[vision] = POOL.filter(([, h]) => picked.some(c => c.h === h));
+    return tailored[vision];
+  }
+  // '+' is not allowed in names, so this can't clash with a real person.
+  const NEW_PERSON = '+new';
+
+  const $ = id => document.getElementById(id);
+  const elWeek = $('week');
+  const elLegend = $('legend');
+  const elPageMsg = $('page-msg');
+  const elPeopleList = $('people');
+  const elColourMsg = $('colour-msg');
+  const elBackdrop = $('backdrop');
+  const elPop = $('popover');
+  const elPopTitle = $('pop-title');
+  const elForm = $('task-form');
+  const elPerson = $('edit-person');
+  const elNewPerson = $('new-person');
+  const elNewName = $('new-person-name');
+  const elNewColor = $('new-person-color');
+  const elPal = $('palette');
+  const elPalBackdrop = $('pal-backdrop');
+  const elPalTitle = $('pal-title');
+  const elSwatches = $('swatches');
+  const elPalNote = $('pal-note');
+  const elSeeAs = $('see-as');
+  const elTask = $('edit-task');
+  const elStart = $('edit-start');
+  const elDuration = $('edit-duration');
+  const elDays = $('edit-days');
+  const elDelete = $('delete-btn');
+  const elMsg = $('form-msg');
+
+  let serverOffsetMs = 0;
+  let serverTz = null;
+  let current = { schedules: {} };  // schedule as last loaded
+  let editing = null;  // {person, task, start} of the task being edited; null when adding
+  let anchor = null;   // what was clicked to open the editor
+
+  // Day checkboxes, Sunday first.
+  WEEK.forEach(([key, label]) => {
+    const l = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = key;
+    l.append(label, box);
+    elDays.appendChild(l);
+  });
+  const dayBoxes = () => Array.from(elDays.querySelectorAll('input'));
+  const setDays = keep => dayBoxes().forEach(b => { b.checked = keep.includes(b.value); });
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => setDays(PRESETS[btn.dataset.preset]));
+  });
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  const displayName = name => name.replace(/_/g, ' ');
+
+  // Today's weekday key in the household timezone (or the server's).
+  function todayKey(tz) {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: tz || undefined });
+      return fmt.format(new Date(Date.now() + serverOffsetMs)).toLowerCase().slice(0, 3);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function syncTime() {
+    try {
+      const res = await fetch('/api/time');
+      const t = await res.json();
+      serverOffsetMs = t.timestamp * 1000 - Date.now();
+      serverTz = t.timezone;
+    } catch (e) { /* keep the device clock */ }
+  }
+
+  // --- WEEK TABLE ---------------------------------------------------------
+  // One row per start time, one column per day. Names go in with
+  // textContent only, so they can't inject markup.
+  function renderWeek(sched) {
+    current = sched;
+    const schedules = sched.schedules || {};
+    const people = Object.keys(schedules);
+
+    elLegend.replaceChildren(...people.map(p => {
+      const item = el('span');
+      const sw = el('span', 'swatch');
+      sw.style.background = schedules[p].color || DEFAULT_COLOR;
+      item.append(sw, displayName(p));
+      return item;
+    }));
+    renderPeople(schedules);
+
+    // rows: start time -> day -> [entries]
+    const rows = new Map();
+    people.forEach(person => {
+      const cfg = schedules[person] || {};
+      (cfg.tasks || []).forEach(t => {
+        const days = Array.isArray(t.days) && t.days.length ? t.days : ALL_DAYS;
+        if (!rows.has(t.start)) rows.set(t.start, {});
+        const row = rows.get(t.start);
+        days.forEach(d => {
+          (row[d] = row[d] || []).push({ person, t, color: cfg.color || DEFAULT_COLOR });
+        });
+      });
+    });
+
+    if (rows.size === 0) {
+      elWeek.replaceChildren(el('div', 'empty', 'No tasks yet. Use + Add task to create one.'));
+      return;
+    }
+
+    const today = todayKey(sched.timezone || serverTz);
+    const table = el('table', 'week');
+    const head = el('thead');
+    const hr = el('tr');
+    hr.appendChild(el('th', 'time', 'Time'));
+    WEEK.forEach(([key, label]) => hr.appendChild(el('th', key === today ? 'today' : '', label)));
+    head.appendChild(hr);
+
+    const body = el('tbody');
+    Array.from(rows.keys()).sort().forEach(start => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'time', start));
+      const row = rows.get(start);
+      WEEK.forEach(([key, label]) => {
+        const td = el('td', key === today ? 'day today' : 'day');
+        td.title = `Add a task on ${label} at ${start}`;
+        td.addEventListener('click', ev => {
+          if (ev.target === td) openEditor({ day: key, start }, td);
+        });
+        (row[key] || [])
+          .sort((a, b) => a.person.localeCompare(b.person))
+          .forEach(({ person, t, color }) => {
+            const chip = el('button', 'chip');
+            chip.type = 'button';
+            chip.style.borderLeftColor = color;
+            chip.title = `Edit ${t.task} (${displayName(person)})`;
+            chip.append(
+              el('span', 'chip-task', t.task),
+              el('span', 'chip-meta', `${displayName(person)} · ${t.duration_min}m`),
+            );
+            chip.addEventListener('click', () => openEditor({ person, task: t }, chip));
+            td.appendChild(chip);
+          });
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+
+    table.append(head, body);
+    elWeek.replaceChildren(table);
+  }
+
+  // --- FLOATING EDITOR ----------------------------------------------------
+  function fillPeople(selected) {
+    const names = Object.keys(current.schedules || {});
+    const opts = names.map(p => {
+      const o = el('option', '', displayName(p));
+      o.value = p;
+      return o;
+    });
+    const add = el('option', '', '+ Add new person…');
+    add.value = NEW_PERSON;
+    const placeholder = el('option', '', '— Choose —');
+    placeholder.value = '';
+    placeholder.disabled = true;
+    elPerson.replaceChildren(placeholder, ...opts, add);
+    if (selected && names.includes(selected)) elPerson.value = selected;
+    else if (names.length === 0) elPerson.value = NEW_PERSON;
+    else if (names.length === 1) elPerson.value = names[0];
+    else elPerson.value = '';
+    syncNewPerson();
+  }
+
+  function syncNewPerson() {
+    const isNew = elPerson.value === NEW_PERSON;
+    elNewPerson.hidden = !isNew;
+    elNewName.required = isNew;
+    if (!elPop.hidden) place(anchor);  // it just grew or shrank
+    if (isNew) elNewName.focus();
+  }
+  elPerson.addEventListener('change', syncNewPerson);
+
+  // Put the editor next to what was clicked; CSS turns it into a bottom
+  // sheet on phones.
+  function place(anchor, pop = elPop) {
+    if (!anchor || window.innerWidth <= 600) {
+      pop.style.left = pop.style.top = '';
+      return;
+    }
+    const r = anchor.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight, m = 8;
+    let left = r.right + m;
+    if (left + w > window.innerWidth - m) left = r.left - w - m;
+    if (left < m) left = Math.max(m, Math.min(r.left, window.innerWidth - w - m));
+    let top = Math.min(r.top, window.innerHeight - h - m);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${Math.max(m, top)}px`;
+  }
+
+  // opts: {person, task} to edit; {day, start} to add from a cell; {} to add.
+  function openEditor(opts, from) {
+    anchor = from;
+    elMsg.textContent = '';
+    elNewName.value = '';
+    setNewColour(suggestColour());
+    if (opts.task) {
+      const t = opts.task;
+      editing = { person: opts.person, task: t.task, start: t.start };
+      elPopTitle.textContent = 'Edit Task';
+      fillPeople(opts.person);
+      elTask.value = t.task;
+      elStart.value = t.start;
+      elDuration.value = t.duration_min;
+      setDays(Array.isArray(t.days) && t.days.length ? t.days : ALL_DAYS);
+      elDelete.hidden = false;
+    } else {
+      editing = null;
+      elPopTitle.textContent = 'Add Task';
+      fillPeople(null);
+      elTask.value = '';
+      elStart.value = opts.start || '';
+      elDuration.value = '';
+      setDays(opts.day ? [opts.day] : ALL_DAYS);
+      elDelete.hidden = true;
+    }
+    elBackdrop.hidden = false;
+    elPop.hidden = false;
+    place(anchor);
+    if (elPerson.value !== NEW_PERSON) (elPerson.value ? elTask : elPerson).focus();
+  }
+
+  function closeEditor() {
+    elPop.hidden = true;
+    elBackdrop.hidden = true;
+    editing = null;
+  }
+  $('pop-close').addEventListener('click', closeEditor);
+  elBackdrop.addEventListener('click', closeEditor);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!elPal.hidden) closePalette();
+    else if (!elPop.hidden) closeEditor();
+  });
+  $('add-btn').addEventListener('click', e => openEditor({}, e.currentTarget));
+
+  // --- SAVING -------------------------------------------------------------
+  async function loadSchedule() {
+    const res = await fetch('/api/schedule');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const sched = await res.json();
+    sched.schedules = sched.schedules || {};
+    return sched;
+  }
+
+  // Find the task being edited in a freshly loaded schedule. It is matched
+  // by name and start time, not position, so a change made on another
+  // phone in the meantime can't make us edit the wrong task.
+  function findEditing(sched) {
+    const cfg = sched.schedules[editing.person];
+    if (!cfg || !Array.isArray(cfg.tasks)) return -1;
+    return cfg.tasks.findIndex(t => t.task === editing.task && t.start === editing.start);
+  }
+
+  async function postSchedule(sched) {
+    const post = await fetch('/api/schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sched),
+    });
+    if (!post.ok) {
+      const err = await post.json().catch(() => ({}));
+      throw new Error(err.details ? err.details.join('; ') : (err.error || `HTTP ${post.status}`));
+    }
+  }
+
+  const GONE = 'This task was changed or removed elsewhere. The table has been reloaded: close this and try again.';
+
+  elForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    elMsg.textContent = '';
+    const isNew = elPerson.value === NEW_PERSON;
+    const person = isNew ? elNewName.value.trim() : elPerson.value;
+    const days = dayBoxes().filter(b => b.checked).map(b => b.value);
+    if (!person) { elMsg.textContent = 'Choose who the task is for.'; return; }
+    if (days.length === 0) { elMsg.textContent = 'Pick at least one day.'; return; }
+    const task = {
+      task: elTask.value.trim(),
+      start: elStart.value,
+      duration_min: parseInt(elDuration.value, 10),
+      days,
+    };
+
+    try {
+      // Re-read just before saving so other changes aren't overwritten.
+      const sched = await loadSchedule();
+      if (isNew && sched.schedules[person]) {
+        elMsg.textContent = `${displayName(person)} already exists. Choose them from the list.`;
+        return;
+      }
+      let replaced = false;
+      if (editing) {
+        const idx = findEditing(sched);
+        if (idx < 0) { elMsg.textContent = GONE; refresh(); return; }
+        const old = sched.schedules[editing.person].tasks;
+        if (editing.person === person) {
+          // Same person: change it in place, keeping any other fields.
+          old[idx] = Object.assign({}, old[idx], task);
+          replaced = true;
+        } else {
+          old.splice(idx, 1);
+        }
+      }
+      if (!replaced) {
+        if (!sched.schedules[person]) {
+          sched.schedules[person] = { color: isNew ? elNewColor.dataset.color : DEFAULT_COLOR, beeps: 1, tasks: [] };
+        }
+        const cfg = sched.schedules[person];
+        cfg.tasks = cfg.tasks || [];
+        cfg.tasks.push(task);
+      }
+
+      await postSchedule(sched);
+      elPageMsg.textContent = `${editing ? 'Updated' : 'Added'} ${task.task} for ${displayName(person)}.`;
+      closeEditor();
+      renderWeek(sched);
+    } catch (err) {
+      elMsg.textContent = 'Save failed: ' + (err.message || 'could not reach the server.');
+    }
+  });
+
+  elDelete.addEventListener('click', async () => {
+    if (!editing) return;
+    if (!confirm(`Delete ${editing.task} for ${displayName(editing.person)} on every day?`)) return;
+    try {
+      const sched = await loadSchedule();
+      const idx = findEditing(sched);
+      if (idx < 0) { elMsg.textContent = GONE; refresh(); return; }
+      sched.schedules[editing.person].tasks.splice(idx, 1);
+      await postSchedule(sched);
+      elPageMsg.textContent = `Deleted ${editing.task} for ${displayName(editing.person)}.`;
+      closeEditor();
+      renderWeek(sched);
+    } catch (err) {
+      elMsg.textContent = 'Delete failed: ' + (err.message || 'could not reach the server.');
+    }
+  });
+
+  // --- COLOUR PALETTE -----------------------------------------------------
+  let onPick = null;
+
+  // opts: {person (null for a new one), colour, anchor, pick(hex)}
+  function openPalette(opts) {
+    const schedules = current.schedules || {};
+    const who = opts.person ? displayName(opts.person) : 'the new person';
+    elPalTitle.textContent = `Colour for ${who}`;
+    onPick = opts.pick;
+    const viewers = viewersIn(schedules);
+    const ownVision = opts.person ? visionOf(schedules[opts.person]) : null;
+    // Typical vision gets the 32 colours; if anyone in the house is colour
+    // blind, add light tones too, since light against dark is the difference
+    // they are most likely to see.
+    const colours = ownVision ? paletteFor(ownVision)
+      : viewers.length ? [...PALETTE, ...LIGHT.slice(0, 16)] : PALETTE;
+    const best = new Set(bestPicks(opts.person, schedules, 4, colours));
+    let anyClash = false;
+
+    const swatches = colours.map(([name, hex]) => {
+      const b = el('button', 'swatch-btn');
+      b.type = 'button';
+      b.dataset.hex = hex;
+      const notes = [name];
+      const takenBy = Object.keys(schedules).filter(p => p !== opts.person &&
+        (schedules[p].color || '').toLowerCase() === hex);
+      if (takenBy.length) {
+        notes.push(`used by ${takenBy.map(displayName).join(', ')}`);
+        b.appendChild(el('span', 'taken', takenBy.map(p => p[0].toUpperCase()).join('')));
+      }
+      if (best.has(hex)) {
+        b.classList.add('best');
+        notes.push('stands out well from everyone else\'s colour');
+      }
+      const c = clashes(opts.person, hex, schedules);
+      if (c.length) {
+        anyClash = true;
+        b.classList.add('clash');
+        notes.push(...c.map(clashText));
+      }
+      if (opts.colour && opts.colour.toLowerCase() === hex) b.classList.add('selected');
+      b.title = notes.join('; ');
+      b.setAttribute('aria-label', notes.join('; '));
+      b.addEventListener('click', () => { const f = onPick; closePalette(); if (f) f(hex); });
+      return b;
+    });
+    elSwatches.replaceChildren(...swatches);
+
+    // "See as": preview the palette as each person with a colour deficiency sees it.
+    const showAs = vision => {
+      swatches.forEach(b => { b.style.backgroundColor = simHex(b.dataset.hex, vision); });
+      elSeeAs.querySelectorAll('button').forEach(x =>
+        x.setAttribute('aria-pressed', String((x.dataset.vision || null) === vision)));
+    };
+    elSeeAs.hidden = viewers.length === 0;
+    if (viewers.length) {
+      const btn = (label, vision) => {
+        const x = el('button', '', label);
+        x.type = 'button';
+        if (vision) x.dataset.vision = vision;
+        x.addEventListener('click', () => showAs(vision));
+        return x;
+      };
+      const seen = new Set();
+      const views = [];
+      for (const v of viewers) {
+        const vis = schedules[v].color_deficiency;
+        if (seen.has(vis)) continue;
+        seen.add(vis);
+        const names = viewers.filter(w => schedules[w].color_deficiency === vis).map(displayName).join(' & ');
+        views.push(btn(`As ${names} sees it`, vis));
+      }
+      elSeeAs.replaceChildren(el('span', '', 'Show:'), btn('Full colour', null), ...views);
+    }
+    showAs(null);
+
+    const notes = [];
+    if (ownVision) {
+      notes.push(`These ${colours.length} colours are chosen for ${who}'s ` +
+        `${VISION[ownVision].label.toLowerCase()} (${VISION[ownVision].hint}): each one ` +
+        'looks different from the others to them. ');
+    }
+    notes.push('\u2605 = stands out most from the colours already in use.');
+    if (viewers.length) {
+      notes.push(` Striped colours may look like another person's colour to ${viewers.map(v =>
+        `${displayName(v)} (${VISION[schedules[v].color_deficiency].label.toLowerCase()})`).join(' and ')}.` +
+        (anyClash ? '' : ' None clash right now.'));
+      if (viewers.some(v => schedules[v].color_deficiency === 'achromatopsia')) {
+        notes.push(' With achromatopsia only light and dark differ, so the names and labels' +
+          ' on the tablet matter more than colour.');
+      }
+    }
+    elPalNote.hidden = false;
+    elPalNote.replaceChildren(...(viewers.length ? [el('span', 'ex')] : []), notes.join(''));
+    elPalBackdrop.hidden = false;
+    elPal.hidden = false;
+    place(opts.anchor, elPal);
+    (elSwatches.querySelector('.selected') || elSwatches.firstChild).focus();
+  }
+
+  function closePalette() {
+    elPal.hidden = true;
+    elPalBackdrop.hidden = true;
+    onPick = null;
+  }
+  $('pal-close').addEventListener('click', closePalette);
+  elPalBackdrop.addEventListener('click', closePalette);
+
+  // The unused colour that stands out most, for everyone's vision.
+  function suggestColour() {
+    return bestPicks(null, current.schedules || {}, 1)[0] || DEFAULT_COLOR;
+  }
+
+  function setNewColour(hex) {
+    elNewColor.dataset.color = hex;
+    elNewColor.style.backgroundColor = hex;
+    elNewColor.title = colourName(hex);
+  }
+  elNewColor.addEventListener('click', () => openPalette({
+    person: null, colour: elNewColor.dataset.color, anchor: elNewColor, pick: setNewColour,
+  }));
+
+  // --- ASSIGNEE COLOURS AND COLOUR VISION -----------------------------------
+  function renderPeople(schedules) {
+    const people = Object.keys(schedules);
+    if (people.length === 0) {
+      elPeopleList.replaceChildren(el('li', 'empty', 'No people yet. Add one with + Add task.'));
+      return;
+    }
+    elPeopleList.replaceChildren(...people.map(person => {
+      const cfg = schedules[person] || {};
+      const colour = cfg.color || DEFAULT_COLOR;
+      const li = el('li', 'person-row');
+
+      const btn = el('button', 'colour-btn');
+      btn.type = 'button';
+      btn.style.backgroundColor = colour;
+      btn.title = `${colourName(colour)}: tap to change`;
+      btn.setAttribute('aria-label', `Colour for ${displayName(person)}: ${colourName(colour)}`);
+      btn.addEventListener('click', () => openPalette({
+        person, colour, anchor: btn, pick: hex => saveSetting(person, { color: hex }),
+      }));
+
+      const info = el('div', 'person-info');
+      const n = (cfg.tasks || []).length;
+      info.append(
+        el('div', 'person-name', displayName(person)),
+        el('div', 'person-count', `${colourName(colour)} · ${n} task${n === 1 ? '' : 's'}`),
+      );
+      const c = clashes(person, colour, schedules);
+      if (c.length) {
+        info.appendChild(el('div', 'person-warn', '\u26A0 ' + c.map(clashText).join('; ')));
+      }
+
+      const vision = el('select');
+      vision.setAttribute('aria-label', `Colour vision for ${displayName(person)}`);
+      [['', 'Typical colour vision'],
+       ...Object.entries(VISION).map(([v, d]) => [v, d.label])].forEach(([v, label]) => {
+        const o = el('option', '', label);
+        o.value = v;
+        if (v) o.title = VISION[v].hint;
+        vision.appendChild(o);
+      });
+      vision.value = visionOf(cfg) || '';
+      if (vision.value) vision.title = VISION[vision.value].hint;
+      vision.addEventListener('change', () =>
+        saveSetting(person, { color_deficiency: vision.value || null }));
+
+      const sight = el('select');
+      sight.setAttribute('aria-label', `Sight for ${displayName(person)}`);
+      Object.entries(SIGHT).forEach(([v, label]) => {
+        const o = el('option', '', label);
+        o.value = v;
+        sight.appendChild(o);
+      });
+      sight.value = SIGHT[cfg.sight] ? cfg.sight : '';
+      sight.title = 'Low vision or no sight: the tablet speaks this person\'s tasks, ' +
+        'and tapping their part of the screen repeats them.';
+      sight.addEventListener('change', () =>
+        saveSetting(person, { sight: sight.value || null }));
+
+      li.append(btn, info, vision, sight);
+      return li;
+    }));
+  }
+
+  function colourMsg(text, isError) {
+    elColourMsg.textContent = text;
+    elColourMsg.className = isError ? 'page-msg error' : 'page-msg';
+  }
+
+  // changes: {color: hex}, {color_deficiency: one of VISION's keys, or null}
+  // or {sight: one of SIGHT's keys, or null}
+  async function saveSetting(person, changes) {
+    try {
+      // Re-read first so other changes aren't overwritten.
+      const sched = await loadSchedule();
+      const cfg = sched.schedules[person];
+      if (!cfg) {
+        colourMsg(`${displayName(person)} was removed elsewhere. The page has been reloaded.`, true);
+        renderWeek(sched);
+        return;
+      }
+      for (const [k, v] of Object.entries(changes)) {
+        if (v === null) delete cfg[k]; else cfg[k] = v;
+      }
+      await postSchedule(sched);
+      colourMsg('color' in changes
+        ? `Saved ${colourName(changes.color)} for ${displayName(person)}.`
+        : 'sight' in changes ? `Saved sight for ${displayName(person)}.`
+        : `Saved colour vision for ${displayName(person)}.`, false);
+      renderWeek(sched);
+    } catch (err) {
+      colourMsg('Save failed: ' + (err.message || 'could not reach the server.'), true);
+      renderPeople(current.schedules || {});
+    }
+  }
+
+  async function refresh() {
+    try {
+      renderWeek(await loadSchedule());
+    } catch (e) {
+      elWeek.replaceChildren(el('div', 'empty', 'Error loading the schedule.'));
+      elPeopleList.replaceChildren();
+    }
+  }
+
+  syncTime().then(refresh);
+})();
+</script>
+</body>
+</html>

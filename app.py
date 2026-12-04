@@ -60,6 +60,10 @@ def index() -> Response:
 def admin() -> Response:
     return send_from_directory("static", "admin.html")
 
+@app.route("/admin/schedule")
+def admin_schedule() -> Response:
+    return send_from_directory("static", "schedule.html")
+
 @app.route("/api/schedule")
 def get_schedule() -> Response:
     try:

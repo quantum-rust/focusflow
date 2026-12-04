@@ -20,6 +20,14 @@ DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86
 
 # --- CONSTANTS ------------------------------------------------------------
 VALID_DAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# Optional per-person colour vision setting (schedule "color_deficiency").
+COLOR_DEFICIENCY_TYPES: tuple[str, ...] = (
+    "protanopia", "deuteranopia", "tritanopia", "achromatopsia",
+)
+
+# Optional per-person sight setting (schedule "sight"): "low" for low vision,
+# "none" for no sight. Either turns on spoken announcements on the tablet.
+SIGHT_TYPES: tuple[str, ...] = ("low", "none")
 
 # --- REGEX PATTERNS -------------------------------------------------------
 TIME_RE: re.Pattern[str] = re.compile(r"^\d{2}:\d{2}$")

@@ -28,17 +28,19 @@
   .btn-success { background: var(--success); color: white; }
   .btn-danger { background: var(--danger); color: white; }
   .btn-clear { background: #757575; color: white; }
-  .btn-primary { background: var(--primary); color: white; width: 100%; margin-top: 1rem; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .editor-form { display: grid; gap: 0.5rem; }
   .form-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
   input, select { padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
   #loading { text-align: center; color: #666; padding: 2rem; }
+  .nav { margin-bottom: 1rem; }
+  .nav a { color: var(--primary); font-weight: 600; text-decoration: none; }
   .mute-toggle { margin-top: 1rem; font-size: 0.9rem; color: #555; }
+  .mute-toggle input { width: auto; margin-right: 0.25rem; }
 </style>
 </head>
 <body>
 <h1>FocusFlow Admin</h1>
+<div class="nav"><a href="/admin/schedule">Weekly schedule &amp; tasks &rarr;</a></div>
 <div id="loading">Loading tasks...</div>
 <div id="admin-panel" style="display:none;">
   <div class="section">
@@ -68,41 +70,15 @@
     <div class="section-title">Sound Muting</div>
     <div id="mute-controls"></div>
   </div>
-  <div class="section">
-    <div class="section-title">Add Task</div>
-    <form id="task-form" class="editor-form">
-      <input type="text" id="edit-person" placeholder="Person (e.g., Sam)" required
-             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only">
-      <input type="text" id="edit-task" placeholder="Task Name" required
-             pattern="[A-Za-z0-9 _\-]+" title="Letters, digits, spaces, underscores and hyphens only">
-      <div class="form-row">
-        <input type="time" id="edit-start" required>
-        <input type="number" id="edit-duration" placeholder="Min" min="1" required>
-        <select id="edit-days">
-          <option value="all">All Days</option>
-          <option value="weekday">Weekdays</option>
-          <option value="weekend">Weekends</option>
-        </select>
-      </div>
-      <button type="submit" class="btn btn-primary">Save Task</button>
-    </form>
-  </div>
 </div>
 <script>
 (function () {
   'use strict';
   const POLL_INTERVAL_MS = 5000;
-  const DAY_TYPE_MAP = { all: ['sun','mon','tue','wed','thu','fri','sat'], weekday: ['mon','tue','wed','thu','fri'], weekend: ['sat','sun'] };
   
   const elLoading = document.getElementById('loading');
   const elAdminPanel = document.getElementById('admin-panel');
   const elActiveTasks = document.getElementById('active-tasks');
-  const elTaskForm = document.getElementById('task-form');
-  const elEditPerson = document.getElementById('edit-person');
-  const elEditTask = document.getElementById('edit-task');
-  const elEditStart = document.getElementById('edit-start');
-  const elEditDuration = document.getElementById('edit-duration');
-  const elEditDays = document.getElementById('edit-days');
   const elMuteControls = document.getElementById('mute-controls');
 
   async function loadState() {
@@ -281,35 +257,6 @@
         alert(`Could not save the mute setting for ${person}.`);
       });
     }
-  });
-
-  elTaskForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const person = elEditPerson.value.trim();
-    const task = elEditTask.value.trim();
-    const start = elEditStart.value;
-    const duration = parseInt(elEditDuration.value, 10);
-    const daysType = elEditDays.value;
-    const days = DAY_TYPE_MAP[daysType] || DAY_TYPE_MAP.all;
-
-    const schedRes = await fetch('/api/schedule');
-    const sched = await schedRes.json();
-    if (!sched.schedules[person]) sched.schedules[person] = {color:'#6d4aff', beeps:1, tasks:[]};
-    sched.schedules[person].tasks.push({task, start, duration_min: duration, days});
-
-    const post = await fetch('/api/schedule', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(sched)
-    });
-    if (!post.ok) {
-      const err = await post.json().catch(() => ({}));
-      alert('Save failed: ' + (err.details ? err.details.join('; ') : (err.error || `HTTP ${post.status}`)));
-      return;
-    }
-    alert('Saved!');
-    elTaskForm.reset();
-    loadState();
   });
 
   loadState();

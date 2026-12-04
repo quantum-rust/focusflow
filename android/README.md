@@ -11,6 +11,10 @@ tablet:
 - If the Pi can't be reached (for example while it reboots), it shows
   "Connecting to FocusFlow…" and retries every 10 seconds.
 - If the WebView renderer crashes, it rebuilds it instead of closing.
+- The page can speak using Android's text-to-speech (app 1.1 and later), for
+  people with low vision or no sight. The page calls
+  `window.FocusFlowKiosk.speak(text)` to queue speech, or `speakNow(text)` to
+  interrupt.
 - It can be set as the tablet's Home app, so it starts on boot.
 
 It is plain Java with no extra libraries: one file,
@@ -89,3 +93,12 @@ the old app before the new one will install.
   on the LAN.
 - `pihole.local.lan` must resolve on the tablet, so the tablet has to use the
   Pi-hole for DNS.
+- Speech needs a text-to-speech engine with a voice for the tablet's language.
+  LineageOS may not include one: install one (for example RHVoice or eSpeak
+  NG from F-Droid), then choose it under **Settings → System → Languages & input →
+  Text-to-speech output**. Run **Kiosk: tablet logs** to see whether it's
+  missing: the app logs "Text-to-speech unavailable" or "No text-to-speech
+  voice". Speech plays at media volume, like the other sounds.
+- The speech bridge is available to any page the app shows. It can only say
+  things, so that's low risk, but it's another reason to limit the app to the
+  FocusFlow server (see the 1.0.0 known issues).

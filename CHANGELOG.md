@@ -8,7 +8,45 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+### Added
+- **Weekly schedule page** (`/admin/schedule`), linked from the admin page. It
+  shows the whole week as a table starting on Sunday: one row per start time,
+  one column per day, tasks in each person's colour, and today highlighted.
+- **Add, edit and delete tasks from the week table** in a floating editor.
+  Tapping an empty part of a day adds a task there; tapping a task edits or
+  deletes it. The assignee is chosen from a drop-down of current people, with
+  an option to add a new person and their colour. Tasks could only be added
+  before, and only from a form.
+- **Assignee colours** can be changed from the weekly schedule page, from a
+  palette of 32 distinct colours across the spectrum. ★ marks the free
+  colours that stand out most from everyone else's. Before, a colour could
+  only be changed by editing `schedule.json`.
+- **Colour deficiency for each person**: an optional `color_deficiency`
+  setting (`protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`), set on the
+  weekly schedule page and returned in `/api/state`. For that person:
+  - their palette keeps only colours, including lighter tones, that look
+    different from each other to them;
+  - everyone's palette marks colours they may confuse with someone else's,
+    and can preview the palette as they see it;
+  - the tablet shows their overdue tasks with stripes and a TIME'S UP label
+    instead of only a red timer.
+- The tablet now uses black or white text, whichever reads better on the
+  person's colour.
+- **Spoken announcements for people with low vision or no sight**: an optional
+  `sight` setting (`low` or `none`), set on the weekly schedule page and
+  returned in `/api/state`. The tablet reads that person's tasks aloud when
+  they start, run out of time, are completed or are marked missed. Tapping
+  their column repeats their current and next task. Muting a person stops the
+  announcements.
+- **Kiosk app 1.1**: text-to-speech for the tablet page, through a
+  `FocusFlowKiosk` JavaScript bridge. Reinstall the app to use spoken
+  announcements.
+
 ### Changed
+- **Add Task moved from the admin page to the weekly schedule page.** Days are
+  now picked one by one (with All days / Weekdays / Weekends shortcuts)
+  instead of only those three choices, and save errors show in the editor
+  instead of in a pop-up.
 - **The schedule is now a plain file on the Pi: `./data/schedule.json`**
   (breaking for 0.9.0 installs). The `./data` folder is mounted in place of
   the `focusflow-data` volume, so a schedule kept on the Pi can be dropped in
@@ -32,6 +70,13 @@ versions may contain breaking changes).
   expired, so a task marked missed showed as MISSED on every later day, even
   before its start time. Flags are now kept per day, and a missed flag
   expires after 24 hours.
+- The admin page's mute checkboxes were stretched to full width, away from
+  their labels.
+- **Start and completion sounds were skipped when another task needed a
+  parent.** Sounds played only when a person's overall state changed, so a
+  new task starting while an older one was overdue or missed got no start
+  sound, and a second COMPLETE card got no chime. Sounds now play for each
+  task.
 - **The COMPLETE card and completion sound never appeared.** A completed task
   was skipped as soon as it was added to the day's done set. It now shows as
   COMPLETE for `COMPLETE_EXPIRY_SECONDS`, then disappears.
