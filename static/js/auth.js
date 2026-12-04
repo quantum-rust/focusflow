@@ -36,6 +36,15 @@
 
   class AuthError extends Error {}
 
+  // In the FocusFlow Admin app, pass the key on so its background watcher
+  // (notifications) can use it. Only once the server has accepted it.
+  let toldApp = null;
+  function tellApp(key) {
+    const app = window.FocusFlowApp;
+    if (!app || typeof app.setApiKey !== 'function' || toldApp === key) return;
+    try { app.setApiKey(key); toldApp = key; } catch (e) { /* not in the app */ }
+  }
+
   // --- Key prompt ----------------------------------------------------------
 
   let prompt = null;
@@ -111,10 +120,12 @@
     const res = await fetch(url, { ...options, headers });
     if (res.status === 401) {
       setKey('');
+      tellApp('');
       refused = true;
       showPrompt(REFUSED);
       throw new AuthError('API key refused');
     }
+    tellApp(key);
     return res;
   }
 

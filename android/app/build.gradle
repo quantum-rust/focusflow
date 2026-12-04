@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-def kioskUrl = project.findProperty('kioskUrl') ?: 'http://pihole.local.lan:8080'
+def kioskUrl = project.findProperty('kioskUrl') ?: 'http://172.30.1.1:8080'
 
 android {
     namespace 'com.focusflow.kiosk'

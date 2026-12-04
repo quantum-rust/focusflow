@@ -103,7 +103,7 @@ debug mode.
 ### 4. Kiosk display (tablet)
 
 Install the FocusFlow kiosk app from [`android/`](android/README.md). It opens
-`http://pihole.local.lan:8080` full screen, keeps the screen on, plays sounds
+`http://172.30.1.1:8080` full screen, keeps the screen on, plays sounds
 without needing a tap, and can be set as the tablet's Home app so it starts on
 boot.
 
@@ -112,8 +112,13 @@ Any kiosk browser that can autoplay sound also works: point it at
 
 ### 5. Admin page (phone)
 
-Open `http://<server-ip>:8080/admin` on the parent's phone. It refreshes every
-5 seconds.
+Install the **FocusFlow Admin** app from [`android/`](android/README.md#focusflow-admin-app-parents-phone)
+on the parent's phone, or open `http://<server-ip>:8080/admin` in its
+browser. The page refreshes every 5 seconds.
+
+The app also sends notifications while the phone is on the home network:
+when a child's task starts, and when its time is up, with **Complete** and
+**Missed** buttons to resolve it from the notification.
 
 The **Weekly schedule & tasks** link opens `/admin/schedule`. It shows the
 whole week as a table, Sunday first: one row per start time, one column per
@@ -281,6 +286,21 @@ row, a reconnecting overlay appears.
 | /api/task/resolve | POST | Marks a task complete or missed |
 | /api/task/clear | POST | Clears a flag (undo complete or clear missed) |
 | /api/mute | POST | Mutes or unmutes a person's sounds |
+| /api/assignee | POST | Changes one person's `color`, `color_deficiency` or `sight` |
+
+### Assignee settings
+
+```http
+POST /api/assignee
+{"person": "Billy", "sight": "low"}
+```
+
+Changes one person's display settings, `color`, `color_deficiency` and
+`sight`, and nothing else; the weekly schedule page uses it. Send any of the
+three. `null` removes `color_deficiency` or `sight` (typical vision or
+sight). Only the settings sent are checked, so a task elsewhere in the
+schedule that wouldn't pass a full save can't block the change. An unknown
+person returns `404`; any other field returns `400`.
 
 ### API key
 
@@ -312,7 +332,7 @@ without a key.
 
 - Type it into the key prompt that appears on the page, or
 - open the page with `#key=<key>` on the end, for example
-  `http://pihole.local.lan:8080/admin#key=focusflow-dummy-key`. The page
+  `http://172.30.1.1:8080/admin#key=focusflow-dummy-key`. The page
   saves the key and removes it from the address. The part after `#` is never
   sent to the server.
 
@@ -368,8 +388,11 @@ the tablet within a second.
 - `start` must be 24-hour `HH:MM`
 - `duration_min` must be a positive integer
 - `days` (if present) must be a non-empty list of valid day abbreviations
-- Person and task names sent to `/api/task/*` and `/api/mute` may only contain
-  letters, digits, spaces, underscores and hyphens
+- Person and task names (in the schedule, and sent to `/api/task/*` and
+  `/api/mute`) may contain letters and numbers in any language, emoji,
+  spaces and `. , ' & ! ? ( ) + / # _ -`, up to 40 characters. Characters
+  that matter in HTML, scripts or Redis keys (`` < > " ` \ : ; = { } [ ] | ``)
+  are refused.
 
 The schedule is written to a temporary file in the same folder and then
 renamed into place, so a crash can't leave a half-written file.

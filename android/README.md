@@ -1,9 +1,11 @@
-# FocusFlow Kiosk (Android)
+# FocusFlow Android apps: Kiosk (tablet) and Admin (phone)
 
-A minimal Android app that opens the FocusFlow display page full screen on the
-tablet:
+Two apps, built together: the **Kiosk** app for the tablet (below) and the
+[**Admin** app](#focusflow-admin-app-parents-phone) for a parent's phone.
 
-- Opens `http://pihole.local.lan:8080` on launch.
+The Kiosk app opens the FocusFlow display page full screen on the tablet:
+
+- Opens `http://172.30.1.1:8080` on launch.
 - Runs full screen in immersive mode, keeps the screen on, and blocks Back.
 - JavaScript and `localStorage` are enabled.
 - Sounds play without anyone tapping the screen first. Both the media files
@@ -29,10 +31,12 @@ one of these tasks from [`.zed/tasks.json`](../.zed/tasks.json):
 
 | Task | What it does |
 |---|---|
-| Kiosk: build APK | Builds `android/focusflow-kiosk.apk` in Docker |
+| Android: build both APKs | Builds `android/focusflow-kiosk.apk` and `android/focusflow-admin.apk` in Docker |
 | Kiosk: install on tablet and launch | `adb install -r` the APK, then start it |
 | Kiosk: tablet logs | Shows the app log and the page's `console.log` output |
 | Kiosk: reload page on tablet | Restarts the app |
+| Admin app: install on phone and launch | `adb install -r` the admin APK, then start it |
+| Admin app: phone logs | Shows the admin app's log |
 
 Zed's Java extension will open and highlight the source. It can't resolve
 Android classes for autocomplete, because there's no SDK on your machine; the
@@ -91,8 +95,10 @@ the old app before the new one will install.
 
 - The app allows plain HTTP (`usesCleartextTraffic`) because the server is HTTP
   on the LAN.
-- `pihole.local.lan` must resolve on the tablet, so the tablet has to use the
-  Pi-hole for DNS.
+- Both apps use the Pi's address, `172.30.1.1`, rather than a host name, so
+  they don't depend on local DNS. Give the Pi a fixed address (a DHCP
+  reservation or a static IP) so it doesn't change. If it does, rebuild with
+  `KIOSK_URL=http://<new-ip>:8080 ./android/build.sh`.
 - Speech needs a text-to-speech engine with a voice for the tablet's language.
   LineageOS may not include one: install one (for example RHVoice or eSpeak
   NG from F-Droid), then choose it under **Settings → System → Languages & input →
@@ -102,3 +108,52 @@ the old app before the new one will install.
 - The speech bridge is available to any page the app shows. It can only say
   things, so that's low risk, but it's another reason to limit the app to the
   FocusFlow server (see the 1.0.0 known issues).
+
+## FocusFlow Admin app (parent's phone)
+
+A second app, built alongside the kiosk app
+([`admin/`](admin/src/main/java/com/focusflow/admin/)), as
+`android/focusflow-admin.apk`. It needs Android 8.0 or newer.
+
+- It shows the admin page (`/admin`) and the weekly schedule page from the
+  FocusFlow server, as a normal app: Back goes back a page. Links to other
+  sites open in the phone's browser.
+- **Notifications** while the phone can reach the Pi (normally on home
+  Wi-Fi). The app checks the server every 10 seconds and notifies:
+  - **Task started**: "Billy: SHOWER started", with a **Complete** button
+    for a task finished early.
+  - **Time's up**: "Billy: SHOWER — time's up", with **Complete** and
+    **Missed** buttons that resolve the task without opening the app.
+  A notification disappears when the task is resolved anywhere, for example
+  from the admin page or another parent's phone.
+- While it's watching, Android requires a permanent notification ("Watching
+  FocusFlow tasks", shown at the lowest priority). It says whether the Pi can
+  be reached. Its **Stop watching** button stops the checks until you next
+  open the app. Watching restarts by itself after the phone reboots.
+
+**Setting up:**
+
+1. Build with `./android/build.sh` (or the Zed task **Android: build both
+   APKs**), then install with **Admin app: install on phone and launch**, or:
+
+   ```bash
+   adb install -r android/focusflow-admin.apk
+   ```
+
+2. Open the app and allow notifications.
+3. When asked, let it **ignore battery optimisation**. Without this, a phone
+   that's asleep may check the Pi only every so often, and notifications
+   arrive late. You can change it later under the app's battery settings.
+4. Enter the API key in the page's prompt. The app takes the key from the
+   page once the server accepts it, so notifications start straight away.
+
+Each notification type has its own channel (**Time's up**, **Task started**,
+**Watching**), so you can turn **Task started** off, or change sounds, in
+the phone's notification settings for the app.
+
+The API key is stored only in the app. It's excluded from backups and phone
+transfers, so enter it again on a new phone.
+
+Run **Admin app: phone logs** to see what the app is doing. With the tablet
+and phone both plugged in, choose the device with `ANDROID_SERIAL` (from
+`adb devices`).

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AdminTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">#6d4aff</item>
+        <item name="android:colorPrimary">#6d4aff</item>
+        <item name="android:colorAccent">#6d4aff</item>
+    </style>
+</resources>

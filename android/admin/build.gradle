@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The FocusFlow server, shared with the kiosk app (gradle.properties kioskUrl,
+// or KIOSK_URL=... ./build.sh).
+def serverUrl = project.findProperty('kioskUrl') ?: 'http://172.30.1.1:8080'
+
+android {
+    namespace 'com.focusflow.admin'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.focusflow.admin'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        buildConfigField 'String', 'SERVER_URL', "\"${serverUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

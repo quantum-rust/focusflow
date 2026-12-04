@@ -1,7 +1,8 @@
-// Zed tasks for the FocusFlow kiosk app. Run with "task: spawn" (alt-shift-t).
+// Zed tasks for the FocusFlow Android apps. Run with "task: spawn" (alt-shift-t).
+// With both the tablet and a phone plugged in, set ANDROID_SERIAL (see `adb devices`).
 [
   {
-    "label": "Kiosk: build APK",
+    "label": "Android: build both APKs",
     "command": "./android/build.sh",
     "cwd": "$ZED_WORKTREE_ROOT",
     "use_new_terminal": false,
@@ -22,5 +23,16 @@
     "label": "Kiosk: reload page on tablet",
     "command": "adb shell am force-stop com.focusflow.kiosk && adb shell am start -n com.focusflow.kiosk/.MainActivity",
     "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Admin app: install on phone and launch",
+    "command": "adb install -r android/focusflow-admin.apk && adb shell am start -n com.focusflow.admin/.MainActivity",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Admin app: phone logs",
+    "command": "adb logcat -s FocusFlowAdmin chromium",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "allow_concurrent_runs": false
   }
 ]

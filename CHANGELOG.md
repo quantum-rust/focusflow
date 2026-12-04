@@ -8,6 +8,35 @@ versions may contain breaking changes).
 
 ## [Unreleased]
 
+### Added
+- `POST /api/assignee`: change one person's `color`, `color_deficiency` or
+  `sight` without re-sending the schedule.
+- **FocusFlow Admin app** for a parent's phone (`android/admin`, built with
+  the kiosk app as `focusflow-admin.apk`). It shows the admin and weekly
+  schedule pages, and while the phone can reach the Pi it notifies when a
+  task starts and when its time is up. Time's-up notifications have
+  **Complete** and **Missed** buttons that resolve the task directly. The
+  app gets the API key from the page once it's entered there.
+
+### Fixed
+- **Changing a person's colour, sight or colour vision could fail because of
+  their tasks.** The schedule page saved these settings by sending the whole
+  schedule, so every task was checked too, and any task that failed a check
+  (its name, time, duration or days) blocked the change. They now go through
+  a new `POST /api/assignee`, which changes only those settings and checks
+  only them. Tasks are left exactly as they are.
+
+### Changed
+- **Person and task names may use more characters**: letters and numbers in
+  any language, emoji, spaces and `. , ' & ! ? ( ) + / # _ -`, up to 40
+  characters. Before, only A–Z, 0–9, space, `_` and `-` were allowed. Characters
+  that matter in HTML, scripts or Redis keys (`<`, `>`, `"`, `` ` ``, `\`,
+  `:`, `;`, `=`, braces, brackets and `|`) are still refused; the pages show
+  names as plain text, so this rule is a second line of defence.
+- Both Android apps now connect to the Pi by address (`http://172.30.1.1:8080`)
+  instead of `pihole.local.lan`, so they work without local DNS. Reinstall
+  the kiosk app on the tablet to pick this up.
+
 ## [0.10.0] — 2026-12-04 (Weekly schedule, accessibility and API key)
 
 This release adds a weekly schedule page, per-person settings for colour

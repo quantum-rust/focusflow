@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Build the FocusFlow kiosk APK inside Docker.
-# Output: android/focusflow-kiosk.apk
+# Build the FocusFlow Android apps inside Docker.
+# Output: android/focusflow-kiosk.apk (tablet) and android/focusflow-admin.apk
+# (a parent's phone).
 #
-# Different server URL:  KIOSK_URL=http://192.168.1.50:8080 ./build.sh
+# Different server URL (both apps):  KIOSK_URL=http://192.168.1.50:8080 ./build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -24,4 +25,6 @@ docker run --rm \
   gradle --no-daemon assembleDebug ${KIOSK_URL:+-PkioskUrl="$KIOSK_URL"}
 
 cp app/build/outputs/apk/debug/app-debug.apk focusflow-kiosk.apk
+cp admin/build/outputs/apk/debug/admin-debug.apk focusflow-admin.apk
 echo "Built $(pwd)/focusflow-kiosk.apk"
+echo "Built $(pwd)/focusflow-admin.apk"

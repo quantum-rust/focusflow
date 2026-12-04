@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'FocusFlowKiosk'
-include ':app'
+include ':app'      // kiosk app for the tablet
+include ':admin'    // admin app for a parent's phone
