@@ -19,6 +19,10 @@ versions may contain breaking changes).
   app gets the API key from the page once it's entered there.
 
 ### Fixed
+- **The colour palette ignored taps.** It was drawn underneath its own
+  backdrop, so tapping a colour tapped the backdrop instead, which closed the
+  palette without changing anything. This affected people's colours and the
+  new-person colour in the task editor.
 - **Changing a person's colour, sight or colour vision could fail because of
   their tasks.** The schedule page saved these settings by sending the whole
   schedule, so every task was checked too, and any task that failed a check
