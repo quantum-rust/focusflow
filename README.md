@@ -1,5 +1,7 @@
 # FocusFlow
 
+<img src="static/img/logo-mark.svg" width="110" alt="FocusFlow logo: a golden seven-pointed star rising over calm water">
+
 **Version 0.10.0** (see [CHANGELOG.md](CHANGELOG.md))
 
 > **Security:** FocusFlow is not yet production-ready. The API needs a key,
@@ -554,6 +556,33 @@ tap.
   seconds.
 - So both devices agree on the time even if their own clocks or timezone
   settings are wrong.
+
+## Logo and Colours
+
+The FocusFlow mark is the seven-pointed reward star (one point for each day
+of the week) rising over calm water: bright enough to be fun, quiet enough
+to settle a busy morning. The concepts and the palette are on the design
+canvas the logo was chosen from.
+
+| Colour | Hex | Used for |
+|---|---|---|
+| Deep Sea | `#0B3D5C` | Text; the admin app's icon background |
+| Ocean | `#1F6F9F` | Main colour: buttons, links, headings |
+| Sky | `#7EC8E3` | Waves; accents on dark backgrounds |
+| Shallows | `#CDEBF6` | Light surfaces |
+| Mist | `#F3F9FC` | Page background |
+| Star Gold | `#F6C453` | The star, and rewards only |
+
+The type is Nunito where it's installed, with the system's rounded or
+standard font otherwise (the pages load no web fonts).
+
+| File | What it is |
+|---|---|
+| `static/img/logo-mark.svg` | The mark, on a transparent background |
+| `static/favicon.svg` | The browser tab icon |
+| `android/app/src/main/res/drawable*/ic_launcher*.xml` | Tablet app icon (light sea) |
+| `android/admin/src/main/res/drawable/ic_launcher*.xml` | Admin app icon (deep sea, with a check) |
+| `android/admin/src/main/res/drawable/ic_notification.xml` | Admin notification icon (the star) |
 
 ## Therapeutic Context
 

@@ -72,7 +72,7 @@
 
     const title = document.createElement('div');
     title.textContent = 'FocusFlow API key';
-    title.style.cssText = 'font-weight:700;font-size:1.2rem;color:#6d4aff;';
+    title.style.cssText = 'font-weight:700;font-size:1.2rem;color:#1F6F9F;';
 
     const msg = document.createElement('div');
     msg.className = 'ff-auth-msg';
@@ -92,7 +92,7 @@
     save.type = 'submit';
     save.textContent = 'Save';
     save.style.cssText = 'padding:0.6rem;font-size:1rem;font-weight:600;border:none;' +
-      'border-radius:4px;background:#6d4aff;color:#fff;cursor:pointer;';
+      'border-radius:4px;background:#1F6F9F;color:#fff;cursor:pointer;';
 
     box.append(title, msg, input, save);
     box.addEventListener('submit', e => {

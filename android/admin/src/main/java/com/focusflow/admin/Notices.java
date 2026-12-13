@@ -67,7 +67,7 @@ final class Notices {
     static void timesUp(Context c, String person, String task, long startMs) {
         int id = idFor(person, task, startMs);
         Notification n = new Notification.Builder(c, CH_TIMES_UP)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(display(person) + ": " + task + " — time's up")
                 .setContentText("Did " + display(person) + " finish " + task + "?")
                 .setCategory(Notification.CATEGORY_REMINDER)
@@ -85,7 +85,7 @@ final class Notices {
                         String start, int minutes) {
         int id = idFor(person, task, startMs);
         Notification n = new Notification.Builder(c, CH_STARTED)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(display(person) + ": " + task + " started")
                 .setContentText(start + " · " + minutes + " minutes")
                 .setCategory(Notification.CATEGORY_EVENT)
@@ -101,7 +101,7 @@ final class Notices {
     /** Replaces a task's notification with a short result, gone after a few seconds. */
     static void result(Context c, int id, String text, boolean failed) {
         Notification.Builder b = new Notification.Builder(c, failed ? CH_TIMES_UP : CH_STARTED)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(text)
                 .setContentIntent(openApp(c))
                 .setAutoCancel(true)
@@ -123,7 +123,7 @@ final class Notices {
         PendingIntent stopPi = PendingIntent.getService(c, 1, stop,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(c, CH_WATCHING)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Watching FocusFlow tasks")
                 .setContentText(status)
                 .setContentIntent(openApp(c))

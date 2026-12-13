@@ -9,6 +9,13 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+- **Logo and colours.** The FocusFlow mark, a golden seven-pointed star
+  rising over calm water, with a sea-and-sky palette. New launcher icons for
+  both Android apps (the tablet's on a light sea, the admin app's on deep sea
+  with a check; adaptive, with a themed-icon layer), a star icon for admin
+  notifications, a browser tab icon, and the logo in the header of the admin,
+  schedule and progress pages, which now use the new colours. See the
+  README's "Logo and Colours".
 - **Everyone**, a virtual assignee. A task given to Everyone becomes a task
   for every other assignee: each child gets their own copy on the tablet,
   admin page and phone notifications, confirmed separately, and counting
