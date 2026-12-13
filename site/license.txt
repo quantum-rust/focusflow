@@ -1,0 +1,56 @@
+FocusFlow Non-Commercial License (FFNCL)
+Version 1.0
+Copyright (c) 2026 Denis O'Toole
+
+All rights reserved.
+
+Permission is hereby granted to any person obtaining a copy of this software
+and associated documentation files (the "Software") to use, copy, modify, merge,
+publish, and distribute the Software for personal, educational, and non-commercial
+purposes only, subject to the following conditions:
+
+1. **Non-Commercial Use Only**
+   The Software may not be used for any commercial purpose, including but not
+   limited to sale, resale, licensing for fees, or inclusion in a commercial
+   product or service. Written permission from the copyright holder is required
+   for any commercial use.
+
+2. **Attribution**
+   All copies or substantial portions of the Software must retain this license
+   notice and the following attribution:
+   
+   "FocusFlow — ADHD Task Display
+    Copyright (c) 2026 Denis O'Toole
+    Licensed under the FocusFlow Non-Commercial License (FFNCL)"
+
+3. **Modification Notice**
+   Any modifications to the Software must be clearly marked as such. The original
+   author bears no liability for modifications made by third parties.
+
+4. **No Warranty**
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM,
+   OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+   THE SOFTWARE.
+
+5. **Trademark Reservation**
+   The name "FocusFlow" and associated branding are trademarks of the copyright
+   holder. Use of the trademark is prohibited without express written permission,
+   except as required to describe the origin of the Software in attribution notices.
+
+6. **Reservation of Rights**
+   All rights not expressly granted in this license are reserved by the copyright
+   holder. This includes, but is not limited to, the right to commercially license
+   the Software under separate terms.
+
+7. **Violation**
+   Any use of the Software in violation of this license automatically terminates
+   the rights granted herein. The copyright holder reserves the right to pursue
+   legal remedies for unauthorized commercial use.
+
+---
+
+For commercial licensing inquiries, contact the author through the repository.

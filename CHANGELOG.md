@@ -9,12 +9,13 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
-- **Project website** in `site/`, published with Codeberg Pages (git-pages)
-  at https://denisotoole.codeberg.page/focusflow/: what FocusFlow
+- **Project website** in `site/`, published with GitHub Pages from the public
+  repository quantum-rust/focusflow-site at
+  https://quantum-rust.github.io/focusflow-site/: what FocusFlow
   does and why, how the tablet, phone and reward stars work, the features,
   screenshots from a demo instance, and a step-by-step getting-started
-  guide. A Forgejo Actions workflow publishes it to Codeberg Pages with
-  git-pages whenever `site/` changes on `devel`.
+  guide. `scripts/publish-site.sh` publishes it; app downloads are on that
+  repository's Releases.
 - **Device tokens and the offline `focusflow-token` tool.** On the Pi,
   `./focusflow-token create "Kitchen tablet" --role tablet` makes a token
   for one device and prints it once, with a set-up link (and a QR code with

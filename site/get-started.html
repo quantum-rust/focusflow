@@ -22,7 +22,6 @@
       <a href="./#features">Features</a>
       <a href="./#screens">Screens</a>
       <a href="get-started.html" aria-current="page">Get started</a>
-      <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source</a>
     </nav>
   </div>
 </header>
@@ -34,7 +33,7 @@
       <h1>Set up FocusFlow at home</h1>
       <p class="lead">A Raspberry Pi runs FocusFlow on your home network. A tablet on the wall shows the day, and parents use the FocusFlow Admin app on their phones.</p>
 
-      <p class="note"><strong>Before you start:</strong> FocusFlow is still before its 1.0 release. Use it on a trusted home network, and see the <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/README.md">README</a> for the details behind each step.</p>
+      <p class="note"><strong>Before you start:</strong> FocusFlow is still before its 1.0 release. Use it on a trusted home network, and see the README that comes with FocusFlow for the details behind each step.</p>
 
       <h2 id="needs">What you'll need</h2>
       <ul class="needs">
@@ -46,7 +45,7 @@
 
       <h2 id="address"><span class="num">1</span>Give the Pi a fixed address</h2>
       <p>The tablet and phones find FocusFlow by the Pi's address, so it mustn't change. In your router, reserve an address for the Pi (often called a DHCP reservation).</p>
-      <p>The apps on the <a href="https://codeberg.org/denisotoole/focusflow/releases">Releases</a> page look for FocusFlow at <code>172.30.1.1</code>. Either give the Pi that address on your network, or build the apps with your own address (<a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/android/README.md">how to build them</a>).</p>
+      <p>The apps on the <a href="https://github.com/quantum-rust/focusflow-site/releases">Releases</a> page look for FocusFlow at <code>172.30.1.1</code>. Either give the Pi that address on your network, or build the apps with your own address (see <code>android/README.md</code> in FocusFlow).</p>
 
       <h2 id="docker"><span class="num">2</span>Install Docker on the Pi</h2>
       <p>Follow Docker's own guide for <a href="https://docs.docker.com/engine/install/debian/">Debian and Raspberry Pi OS</a>, including Docker Compose. Then check it works:</p>
@@ -72,7 +71,7 @@ docker compose up -d --build</code></pre>
 
       <h2 id="apps"><span class="num">5</span>Install the apps</h2>
       <ul>
-        <li>On the <strong>tablet</strong>, install <code>focusflow-kiosk.apk</code>; on each <strong>phone</strong>, install <code>focusflow-admin.apk</code>. Both are on the <a href="https://codeberg.org/denisotoole/focusflow/releases">Releases</a> page. Android will ask you to allow installing apps from your browser.</li>
+        <li>On the <strong>tablet</strong>, install <code>focusflow-kiosk.apk</code>; on each <strong>phone</strong>, install <code>focusflow-admin.apk</code>. Both are on the <a href="https://github.com/quantum-rust/focusflow-site/releases">Releases</a> page. Android will ask you to allow installing apps from your browser.</li>
         <li>On the tablet, press Home and choose <strong>FocusFlow &rarr; Always</strong>, so it starts on its own and stays in front.</li>
         <li>On the phone, open FocusFlow Admin, allow notifications, and let it ignore battery optimisation so notifications arrive on time.</li>
       </ul>
@@ -93,11 +92,11 @@ docker compose up -d --build</code></pre>
       <ul>
         <li><strong>Backups:</strong> the admin page's <strong>Download backup</strong> saves everything in one file; <strong>Restore from backup&hellip;</strong> puts it back.</li>
         <li><strong>Updates:</strong> on the Pi, in the focusflow folder, run <code>git pull</code> then <code>docker compose up -d --build</code>.</li>
-        <li><strong>HTTPS:</strong> if you run your own certificate authority, FocusFlow can use it. See <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/README.md#https-with-your-own-ca">HTTPS with your own CA</a>.</li>
+        <li><strong>HTTPS:</strong> if you run your own certificate authority, FocusFlow can use it. See "HTTPS with your own CA" in the README.</li>
       </ul>
 
       <div class="actions">
-        <a class="btn btn-primary" href="https://codeberg.org/denisotoole/focusflow/releases">Download the apps</a>
+        <a class="btn btn-primary" href="https://github.com/quantum-rust/focusflow-site/releases">Download the apps</a>
         <a class="btn btn-ghost" href="./">Back to the overview</a>
       </div>
     </div>
@@ -106,8 +105,8 @@ docker compose up -d --build</code></pre>
 
 <footer class="site-footer">
   <div class="wrap">
-    <span>&copy; 2026 Denis O'Toole &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/LICENSE">FocusFlow Non-Commercial License</a></span>
-    <span>Free for personal, educational and non-commercial use &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source on Codeberg</a></span>
+    <span>&copy; 2026 Denis O'Toole &middot; <a href="license.txt">FocusFlow Non-Commercial License</a></span>
+    <span>Free for personal, educational and non-commercial use</span>
   </div>
 </footer>
 </body>

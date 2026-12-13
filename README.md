@@ -46,7 +46,7 @@ focusflow/
 ├── tokens.py               # Device tokens: create, check, revoke
 ├── focusflow-token         # Offline tool to make and revoke device tokens
 ├── site/                   # Project website (Codeberg Pages)
-├── .forgejo/workflows/     # publish-site.yaml: publishes site/ with git-pages
+├── scripts/publish-site.sh # Publishes site/ to GitHub Pages
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -648,25 +648,35 @@ standard font otherwise (the pages load no web fonts).
 
 The project's website is in [`site/`](site/): a home page and a getting-started
 guide, plain HTML and CSS with no scripts, web fonts or tracking. It's
-published with Codeberg Pages (git-pages) at
-**https://denisotoole.codeberg.page/focusflow/**.
+published with GitHub Pages from a separate public repository that holds only
+the site, [quantum-rust/focusflow-site](https://github.com/quantum-rust/focusflow-site),
+at **https://quantum-rust.github.io/focusflow-site/**. The FocusFlow code
+itself stays private.
 
-Publishing is automatic: the Forgejo Actions workflow
-[`.forgejo/workflows/publish-site.yaml`](.forgejo/workflows/publish-site.yaml)
-uploads `site/` to git-pages whenever a push to `devel` changes it. To
-publish again without a change, open the repository's **Actions** tab, choose
-**Publish website** and **Run workflow**. It uses the job's automatic token,
-so there's no secret to set up, but **Actions must be turned on** for the
-repository (Settings > Units > Actions).
+To publish changes, commit them, then run:
+
+```bash
+./scripts/publish-site.sh
+```
+
+It copies the committed `site/` folder to that repository's `main` branch and
+pushes it over HTTPS with the GitHub CLI's login (`gh auth login`), committing
+as the account's GitHub "noreply" address. GitHub Pages updates the site
+within a minute or two.
+
+(Codeberg Pages isn't used: its git-pages publishing runs on Codeberg's
+Actions runners, which only serve public repositories under a free/libre
+licence.)
 
 The screenshots in `site/img/screens/` come from a demo instance with
 made-up names.
 
-**App downloads.** The site's download buttons point to the repository's
-[Releases](https://codeberg.org/denisotoole/focusflow/releases). To publish
-the Android apps, open Releases on Codeberg, choose **New release**, pick the
-version's tag (for example `v0.10.0`), and attach `android/focusflow-kiosk.apk`
-and `android/focusflow-admin.apk`. The APKs connect to the address they were
+**App downloads.** The site's download buttons point to the website
+repository's [Releases](https://github.com/quantum-rust/focusflow-site/releases).
+To publish the Android apps, create a release there (for example tagged
+`v0.10.0`) and attach `android/focusflow-kiosk.apk` and
+`android/focusflow-admin.apk`, or from the command line:
+`gh release create v0.10.0 android/focusflow-kiosk.apk android/focusflow-admin.apk -R quantum-rust/focusflow-site`. The APKs connect to the address they were
 built for (`172.30.1.1` unless you change it), which the getting-started
 guide tells people.
 
