@@ -11,8 +11,11 @@ which the server re-reads on every request.
   ./focusflow-token list
   ./focusflow-token revoke "Mum's phone"        (or its id)
 
-The token is shown once, with a set-up link to open on the device; only a
-hash of it is kept. Lost it? Revoke it and create a new one.
+The token is shown once; only a hash of it is kept. Lost it? Revoke it and
+create a new one. --qr shows a QR code for the FocusFlow app: scanning it
+on the device opens the kiosk app (tablet tokens) or the admin app (parent
+tokens), which asks, then saves the token. There's also a link for setting
+up a web browser instead.
 """
 import argparse
 import os
@@ -37,21 +40,27 @@ def tokens_file(args) -> str:
 
 def cmd_create(store, args) -> int:
     entry, token = store.create(args.name, args.role)
-    page = "/" if entry["role"] == "tablet" else "/admin"
-    link = f"{args.url.rstrip('/')}{page}#key={token}"
+    tablet = entry["role"] == "tablet"
+    app = "kiosk" if tablet else "admin"
+    app_link = f"focusflow://{app}/setup?token={token}"
+    web_link = f"{args.url.rstrip('/')}{'/' if tablet else '/admin'}#key={token}"
     print(f"Created a {entry['role']} token for {entry['name']} (id {entry['id']}).")
     print()
-    print("  Token:  " + token)
-    print("  Set-up link (open it on the device once; it saves the token):")
-    print("          " + link)
+    print("  Token:     " + token)
+    print(f"  App link:  {app_link}")
+    print(f"             (opens the FocusFlow {'kiosk' if tablet else 'admin'} app, which saves the token)")
+    print(f"  Web link:  {web_link}")
+    print("             (for a web browser instead of the app)")
     print()
     print("This is the only time the token is shown. Keep it out of chats and screenshots.")
     if entry["role"] == "tablet":
         print("A tablet token can only show the display: it can't resolve tasks or change anything.")
     if args.qr:
         if shutil.which("qrencode"):
-            print()
-            subprocess.run(["qrencode", "-t", "ansiutf8", link], check=False)
+            print(f"Scan this on the device with the FocusFlow {'kiosk' if tablet else 'admin'} "
+                  "app installed (camera or QR scanner):")
+            print(flush=True)   # before qrencode writes to the same terminal
+            subprocess.run(["qrencode", "-t", "ansiutf8", app_link], check=False)
         else:
             print("\nFor a QR code, install qrencode (sudo apt install qrencode) and add --qr again.")
     return 0
@@ -90,7 +99,8 @@ def main() -> int:
     c.add_argument("--url", default=os.environ.get("FOCUSFLOW_URL", DEFAULT_URL),
                    help=f"server address for the set-up link (default {DEFAULT_URL}, "
                         f"or $FOCUSFLOW_URL)")
-    c.add_argument("--qr", action="store_true", help="also show the set-up link as a QR code")
+    c.add_argument("--qr", action="store_true",
+                   help="show a QR code that sets up the FocusFlow app on the device")
     sub.add_parser("list", help="show tokens (never the tokens themselves)")
     r = sub.add_parser("revoke", help="stop a token working")
     r.add_argument("ident", help="its id or name")

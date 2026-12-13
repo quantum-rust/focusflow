@@ -26,13 +26,20 @@
   }
 
   // "#key=..." in the address: store it, then remove it from the address bar.
-  (function takeKeyFromAddress() {
+  function takeKeyFromAddress() {
     const m = /(?:^#|&)key=([^&]*)/.exec(location.hash);
-    if (!m) return;
+    if (!m) return false;
     setKey(decodeURIComponent(m[1]).trim());
     const rest = location.hash.replace(/(^#|&)key=[^&]*/, '$1').replace(/^#&/, '#');
     history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest));
-  })();
+    return true;
+  }
+  takeKeyFromAddress();
+  // A key handed over while the page is open (the FocusFlow apps do this
+  // after a set-up QR code) only changes the #: take it and start afresh.
+  window.addEventListener('hashchange', () => {
+    if (takeKeyFromAddress()) location.reload();
+  });
 
   class AuthError extends Error {}
 

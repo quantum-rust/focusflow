@@ -19,6 +19,10 @@ versions may contain breaking changes).
   `403`); a `parent` token can do everything. The dummy key stops working
   once any token exists, and `FOCUSFLOW_API_KEY=off` turns the shared key
   off. Tokens aren't included in backups.
+  - **QR codes set up the app, not a browser.** `--qr` encodes a
+    `focusflow://kiosk/setup` or `focusflow://admin/setup` link that opens
+    the matching FocusFlow app, which asks, then saves the token. A web link
+    is still printed for setting up a browser.
 - **Logo and colours.** The FocusFlow mark, a golden seven-pointed star
   rising over calm water, with a sea-and-sky palette. New launcher icons for
   both Android apps (the tablet's on a light sea, the admin app's on deep sea

@@ -130,6 +130,26 @@ load fails only because it isn't trusted: they accept it if your CA signed
 it, it's in date and it's for the FocusFlow server (Android 10+). Anything
 else is refused, and the app shows its "Can't reach FocusFlow" screen.
 
+## Set-up codes
+
+Both apps open `focusflow://` set-up links, which `./focusflow-token create
+… --qr` shows as a QR code (see the main README, "Device tokens"):
+
+| Link | Opens | Token |
+|---|---|---|
+| `focusflow://kiosk/setup?token=fft_…` | Kiosk app | tablet |
+| `focusflow://admin/setup?token=fft_…` | Admin app | parent |
+
+The app asks before using the code, then loads its page with the token,
+which the page saves. Only a well-formed token is accepted, and only the
+token comes from the link: the server is the one the app was built for.
+
+To try one without a QR code, from your PC:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "focusflow://admin/setup?token=<token>"
+```
+
 ## FocusFlow Admin app (parent's phone)
 
 A second app, built alongside the kiosk app

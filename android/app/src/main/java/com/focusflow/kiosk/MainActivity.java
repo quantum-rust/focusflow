@@ -2,6 +2,8 @@ package com.focusflow.kiosk;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -29,6 +31,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import java.util.Locale;
 
@@ -104,6 +107,34 @@ public class MainActivity extends Activity {
         createWebView();
         webView.loadUrl(KIOSK_URL);
         hideSystemUi();
+        handleSetupLink(getIntent());
+    }
+
+    // --- Set-up links (QR codes from ./focusflow-token) ---------------------
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleSetupLink(intent);
+    }
+
+    /** Ask, then hand the token to the page (auth.js stores it). */
+    private void handleSetupLink(Intent intent) {
+        if (!SetupLink.isLink(intent)) return;
+        setIntent(new Intent(Intent.ACTION_MAIN));   // handle each link once
+        String token = SetupLink.token(intent, "kiosk");
+        if (token == null) {
+            Toast.makeText(this, "That isn't a FocusFlow set-up code for this app.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Set up FocusFlow")
+                .setMessage("Use this set-up code on this tablet? It replaces the key this tablet uses now.")
+                .setPositiveButton("Set up", (d, w) -> webView.loadUrl(KIOSK_URL + "/#key=" + token))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /**

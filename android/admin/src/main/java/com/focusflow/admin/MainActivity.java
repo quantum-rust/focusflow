@@ -3,6 +3,7 @@ package com.focusflow.admin;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -34,6 +35,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -107,6 +109,34 @@ public class MainActivity extends Activity {
         // Opening the app turns watching back on after "Stop watching".
         Prefs.setWatching(this, true);
         WatchService.start(this, true);
+        handleSetupLink(getIntent());
+    }
+
+    // --- Set-up links (QR codes from ./focusflow-token) ---------------------
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleSetupLink(intent);
+    }
+
+    /** Ask, then hand the token to the page (auth.js stores it). */
+    private void handleSetupLink(Intent intent) {
+        if (!SetupLink.isLink(intent)) return;
+        setIntent(new Intent(Intent.ACTION_MAIN));   // handle each link once
+        String token = SetupLink.token(intent, "admin");
+        if (token == null) {
+            Toast.makeText(this, "That isn't a FocusFlow set-up code for this app.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Set up FocusFlow")
+                .setMessage("Use this set-up code on this phone? It replaces the key this phone uses now.")
+                .setPositiveButton("Set up", (d, w) -> webView.loadUrl(Api.base() + "/admin#key=" + token))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})

@@ -405,10 +405,19 @@ needs no network and no running server.
 | `tablet` | Show the display only (`GET /api/state`, `GET /api/time`). It can't resolve tasks, change the schedule or settings, or download backups. |
 | `parent` | Everything |
 
-- `create` prints the token **once**, with a set-up link (`…/#key=<token>`)
-  to open on the device: the page saves the token. `--qr` also shows the
-  link as a QR code, if `qrencode` is installed (`sudo apt install
-  qrencode`). `--url https://172.30.1.1:8443` makes the link use HTTPS.
+- `create` prints the token **once**, with two set-up links:
+  - an **app link**, `focusflow://kiosk/setup?token=…` for a tablet token
+    or `focusflow://admin/setup?token=…` for a parent token. On a device
+    with the FocusFlow app installed it opens that app (kiosk or admin),
+    which asks "Set up FocusFlow?" and then saves the token. The server is
+    always the one the app was built for; the link carries only the token.
+  - a **web link**, `…/#key=<token>`, for a web browser instead.
+
+  `--qr` shows the **app link** as a QR code, if `qrencode` is installed
+  (`sudo apt install qrencode`): scan it with the device's camera or a QR
+  scanner app. Some camera apps don't open links to apps; if yours only
+  shows the text, use a QR scanner app, or type the web link instead.
+  `--url https://172.30.1.1:8443` makes the web link use HTTPS.
 - Only a SHA-256 hash of each token is kept, in `data/tokens.json`
   (readable only by you), so a token can't be read back from the Pi.
   Lost one? Revoke it and create a new one.
