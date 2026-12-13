@@ -1,0 +1,31 @@
+# Publishes the website in site/ to Codeberg Pages (git-pages) at
+#   https://denisotoole.codeberg.page/focusflow/
+# whenever site/ changes on devel, or when run by hand (Actions tab, "Run
+# workflow"). It uses the job's automatic token, which git-pages accepts for
+# this repository's own site, so no secret is needed. Actions must be turned
+# on for the repository (Settings > Units > Actions).
+name: Publish website
+
+on:
+  push:
+    branches: [devel]
+    paths:
+      - 'site/**'
+      - '.forgejo/workflows/publish-site.yaml'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: codeberg-tiny
+    steps:
+      - name: Check out the repository
+        uses: https://code.forgejo.org/actions/checkout@v4
+
+      - name: Upload site/ to git-pages
+        uses: https://codeberg.org/git-pages/action@v2
+        with:
+          site: https://denisotoole.codeberg.page/focusflow/
+          source: site/
+          token: ${{ forgejo.token }}
+          strict: true
+          comment: ${{ forgejo.sha }}

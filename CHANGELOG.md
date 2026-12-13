@@ -9,11 +9,12 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
-- **Project website** in `site/`, served by Codeberg Pages from the `pages`
-  branch at https://denisotoole.codeberg.page/focusflow/: what FocusFlow
+- **Project website** in `site/`, published with Codeberg Pages (git-pages)
+  at https://denisotoole.codeberg.page/focusflow/: what FocusFlow
   does and why, how the tablet, phone and reward stars work, the features,
   screenshots from a demo instance, and a step-by-step getting-started
-  guide. `scripts/publish-site.sh` publishes it.
+  guide. A Forgejo Actions workflow publishes it to Codeberg Pages with
+  git-pages whenever `site/` changes on `devel`.
 - **Device tokens and the offline `focusflow-token` tool.** On the Pi,
   `./focusflow-token create "Kitchen tablet" --role tablet` makes a token
   for one device and prints it once, with a set-up link (and a QR code with

@@ -46,7 +46,7 @@ focusflow/
 ├── tokens.py               # Device tokens: create, check, revoke
 ├── focusflow-token         # Offline tool to make and revoke device tokens
 ├── site/                   # Project website (Codeberg Pages)
-├── scripts/publish-site.sh # Publishes site/ to the pages branch
+├── .forgejo/workflows/     # publish-site.yaml: publishes site/ with git-pages
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -647,19 +647,20 @@ standard font otherwise (the pages load no web fonts).
 ## Website
 
 The project's website is in [`site/`](site/): a home page and a getting-started
-guide, plain HTML and CSS with no scripts, web fonts or tracking. Codeberg
-Pages serves it from the repository's `pages` branch at
+guide, plain HTML and CSS with no scripts, web fonts or tracking. It's
+published with Codeberg Pages (git-pages) at
 **https://denisotoole.codeberg.page/focusflow/**.
 
-To publish changes, commit them on `devel`, then run:
+Publishing is automatic: the Forgejo Actions workflow
+[`.forgejo/workflows/publish-site.yaml`](.forgejo/workflows/publish-site.yaml)
+uploads `site/` to git-pages whenever a push to `devel` changes it. To
+publish again without a change, open the repository's **Actions** tab, choose
+**Publish website** and **Run workflow**. It uses the job's automatic token,
+so there's no secret to set up, but **Actions must be turned on** for the
+repository (Settings > Units > Actions).
 
-```bash
-./scripts/publish-site.sh
-```
-
-It copies the committed `site/` folder onto the `pages` branch (creating
-it the first time) and pushes it. The screenshots in `site/img/screens/` come
-from a demo instance with made-up names.
+The screenshots in `site/img/screens/` come from a demo instance with
+made-up names.
 
 **App downloads.** The site's download buttons point to the repository's
 [Releases](https://codeberg.org/denisotoole/focusflow/releases). To publish
