@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""
+focusflow-token: make and revoke FocusFlow API tokens, offline.
+
+Run it on the Pi, in the folder with docker-compose.yml, as your normal
+user. It needs no network and no running server: it edits data/tokens.json,
+which the server re-reads on every request.
+
+  ./focusflow-token create "Kitchen tablet" --role tablet [--qr]
+  ./focusflow-token create "Mum's phone" --role parent [--qr]
+  ./focusflow-token list
+  ./focusflow-token revoke "Mum's phone"        (or its id)
+
+The token is shown once, with a set-up link to open on the device; only a
+hash of it is kept. Lost it? Revoke it and create a new one.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import tokens  # noqa: E402  (tokens.py, next to this script)
+
+DEFAULT_URL = "http://172.30.1.1:8080"
+
+
+def tokens_file(args) -> str:
+    if args.file:
+        return args.file
+    if os.environ.get("TOKENS_FILE"):
+        return os.environ["TOKENS_FILE"]
+    return os.path.join(HERE, "data", "tokens.json")
+
+
+def cmd_create(store, args) -> int:
+    entry, token = store.create(args.name, args.role)
+    page = "/" if entry["role"] == "tablet" else "/admin"
+    link = f"{args.url.rstrip('/')}{page}#key={token}"
+    print(f"Created a {entry['role']} token for {entry['name']} (id {entry['id']}).")
+    print()
+    print("  Token:  " + token)
+    print("  Set-up link (open it on the device once; it saves the token):")
+    print("          " + link)
+    print()
+    print("This is the only time the token is shown. Keep it out of chats and screenshots.")
+    if entry["role"] == "tablet":
+        print("A tablet token can only show the display: it can't resolve tasks or change anything.")
+    if args.qr:
+        if shutil.which("qrencode"):
+            print()
+            subprocess.run(["qrencode", "-t", "ansiutf8", link], check=False)
+        else:
+            print("\nFor a QR code, install qrencode (sudo apt install qrencode) and add --qr again.")
+    return 0
+
+
+def cmd_list(store, args) -> int:
+    items = store.all()
+    if not items:
+        print("No tokens yet. Create one with: ./focusflow-token create NAME --role tablet|parent")
+        return 0
+    print(f"{'ID':<10}{'ROLE':<8}{'CREATED':<22}{'STATUS':<24}NAME")
+    for t in items:
+        status = f"revoked {t['revoked'][:10]}" if t.get("revoked") else "active"
+        print(f"{t.get('id',''):<10}{t.get('role',''):<8}{t.get('created','')[:19]:<22}"
+              f"{status:<24}{t.get('name','')}")
+    return 0
+
+
+def cmd_revoke(store, args) -> int:
+    entry = store.revoke(args.ident)
+    print(f"Revoked {entry['name']} ({entry['id']}). It stops working at once.")
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(
+        prog="focusflow-token",
+        description="Make and revoke FocusFlow API tokens (offline).")
+    p.add_argument("--file", help="tokens file (default: data/tokens.json next to this script, "
+                                  "or $TOKENS_FILE)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("create", help="make a token for a device")
+    c.add_argument("name", help='the device, e.g. "Kitchen tablet"')
+    c.add_argument("--role", required=True, choices=tokens.ROLES,
+                   help="tablet: the display only; parent: everything")
+    c.add_argument("--url", default=os.environ.get("FOCUSFLOW_URL", DEFAULT_URL),
+                   help=f"server address for the set-up link (default {DEFAULT_URL}, "
+                        f"or $FOCUSFLOW_URL)")
+    c.add_argument("--qr", action="store_true", help="also show the set-up link as a QR code")
+    sub.add_parser("list", help="show tokens (never the tokens themselves)")
+    r = sub.add_parser("revoke", help="stop a token working")
+    r.add_argument("ident", help="its id or name")
+    args = p.parse_args()
+
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        print("Run this as your normal user, not root: the server reads tokens.json as that user.",
+              file=sys.stderr)
+        return 1
+    path = tokens_file(args)
+    if not os.path.isdir(os.path.dirname(os.path.abspath(path))):
+        print(f"No folder for {path}. Run this next to docker-compose.yml (it uses ./data).",
+              file=sys.stderr)
+        return 1
+    store = tokens.TokenStore(path)
+    try:
+        return {"create": cmd_create, "list": cmd_list, "revoke": cmd_revoke}[args.cmd](store, args)
+    except (ValueError, OSError) as exc:
+        print(f"focusflow-token: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

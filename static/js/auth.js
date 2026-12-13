@@ -52,6 +52,8 @@
   let refused = false;
   const ASK = 'Enter the API key to connect to FocusFlow.';
   const REFUSED = 'The server refused that API key. Enter the right key.';
+  const TABLET_ONLY = 'This device has a tablet token, which only shows the display. ' +
+    'Enter a parent token to use this page.';
 
   function showPrompt(message) {
     if (prompt) {
@@ -124,6 +126,17 @@
       refused = true;
       showPrompt(REFUSED);
       throw new AuthError('API key refused');
+    }
+    if (res.status === 403) {
+      const body = await res.clone().json().catch(() => ({}));
+      if (body.code === 'role') {
+        // A tablet token on a parent page: ask for a parent token.
+        setKey('');
+        tellApp('');
+        refused = true;
+        showPrompt(TABLET_ONLY);
+        throw new AuthError('Tablet token');
+      }
     }
     tellApp(key);
     return res;

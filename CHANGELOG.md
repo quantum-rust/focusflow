@@ -9,6 +9,16 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+- **Device tokens and the offline `focusflow-token` tool.** On the Pi,
+  `./focusflow-token create "Kitchen tablet" --role tablet` makes a token
+  for one device and prints it once, with a set-up link (and a QR code with
+  `--qr` if `qrencode` is installed); `list` and `revoke` manage them. Only
+  SHA-256 hashes are kept, in `data/tokens.json`; the server re-reads it on
+  every request, so new and revoked tokens work at once. A `tablet` token can
+  only show the display (`GET /api/state`, `GET /api/time`; anything else is
+  `403`); a `parent` token can do everything. The dummy key stops working
+  once any token exists, and `FOCUSFLOW_API_KEY=off` turns the shared key
+  off. Tokens aren't included in backups.
 - **Logo and colours.** The FocusFlow mark, a golden seven-pointed star
   rising over calm water, with a sea-and-sky palette. New launcher icons for
   both Android apps (the tablet's on a light sea, the admin app's on deep sea

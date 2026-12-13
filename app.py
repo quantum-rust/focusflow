@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, g, jsonify, request, send_from_directory
 
 from config import (
     API_KEY,
@@ -21,6 +21,7 @@ from config import (
     HTTPS_PORT,
     TLS_CERT_FILE,
     TLS_KEY_FILE,
+    TOKENS_FILE,
     COMPLETE_EXPIRY_SECONDS,
     DUMMY_API_KEY,
     REWARD_DAY_THRESHOLD,
@@ -34,6 +35,7 @@ from config import (
 )
 import backup
 import history
+import tokens
 from state import (
     clear_task_flag,
     compute_person_state,
@@ -71,13 +73,38 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 # Largest request accepted (a backup upload is the biggest); larger ones get 413.
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
+token_store = tokens.TokenStore(TOKENS_FILE)
+
 if not API_KEY:
-    logger.critical("FOCUSFLOW_API_KEY is set but empty. Set a key, or unset it "
-                    "to use the dummy key.")
+    logger.critical("FOCUSFLOW_API_KEY is set but empty. Set a key, \"off\" to use "
+                    "only device tokens, or unset it for the dummy key.")
     raise SystemExit(1)
-if API_KEY == DUMMY_API_KEY:
-    logger.warning("Using the dummy API key (%s). Set FOCUSFLOW_API_KEY to "
-                   "your own key.", DUMMY_API_KEY)
+if API_KEY == "off":
+    logger.info("Shared API key off: only device tokens (%s) are accepted.", TOKENS_FILE)
+elif API_KEY == DUMMY_API_KEY:
+    logger.warning("Using the dummy API key (%s) until you create a device token "
+                   "(./focusflow-token) or set FOCUSFLOW_API_KEY.", DUMMY_API_KEY)
+
+def _shared_key_ok(key: str) -> bool:
+    """The shared key: off when set to "off"; the public dummy key also
+    stops working once any device token exists."""
+    if API_KEY == "off":
+        return False
+    if API_KEY == DUMMY_API_KEY and token_store.has_active():
+        return False
+    return hmac.compare_digest(key.encode(), API_KEY.encode())
+
+def _role_for(key: str) -> str | None:
+    """'parent' or 'tablet' for a valid key or token, else None."""
+    try:
+        entry = token_store.verify(key)
+    except (OSError, ValueError) as exc:
+        _log_refusal(None, f"can't read {TOKENS_FILE} ({exc})")
+        entry = None
+    if entry:
+        g.token_name = entry.get("name")
+        return entry["role"]
+    return "parent" if _shared_key_ok(key) else None
 
 def _request_key() -> str | None:
     auth = request.headers.get("Authorization", "")
@@ -105,12 +132,19 @@ def require_api_key():
     if not request.path.startswith("/api/"):
         return None
     key = _request_key()
-    if key is None or not hmac.compare_digest(key.encode(), API_KEY.encode()):
+    role = _role_for(key) if key is not None else None
+    if role is None:
         _log_refusal(request.remote_addr, "no API key" if key is None else "wrong API key")
         resp = jsonify({"error": "API key required" if key is None else "Invalid API key"})
         resp.status_code = 401
         resp.headers["WWW-Authenticate"] = 'Bearer realm="focusflow"'
         return resp
+    # A tablet token shows the display and nothing else.
+    if role == "tablet" and (request.method, request.path) not in tokens.TABLET_ALLOWED:
+        _log_refusal(request.remote_addr, f"tablet token used for {request.method} {request.path}")
+        return jsonify({"error": "This device's token is for the tablet display only.",
+                        "code": "role"}), 403
+    g.role = role
     return None
 
 @app.route("/")

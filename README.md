@@ -4,10 +4,10 @@
 
 **Version 0.10.0** (see [CHANGELOG.md](CHANGELOG.md))
 
-> **Security:** FocusFlow is not yet production-ready. The API needs a key,
-> but there's only one shared key, it travels over plain HTTP unless you set
-> up [HTTPS](#https-with-your-own-ca), and the server is Flask's development
-> server. Run it only on a trusted home network. The
+> **Security:** FocusFlow is not yet production-ready. The API needs a key
+> or a [device token](#device-tokens-focusflow-token), which travel over
+> plain HTTP unless you set up [HTTPS](#https-with-your-own-ca), and the
+> server is Flask's development server. Run it only on a trusted home network. The
 > remaining issues will be fixed before the 1.0.0 release; see the
 > [known issues](CHANGELOG.md#known-issues-to-be-fixed-before-the-first-production-release-100).
 
@@ -43,6 +43,8 @@ focusflow/
 ├── validation.py           # Schedule and input validation
 ├── history.py              # Progress history (SQLite) and reward stars
 ├── backup.py               # Backup and restore (.zip)
+├── tokens.py               # Device tokens: create, check, revoke
+├── focusflow-token         # Offline tool to make and revoke device tokens
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -103,7 +105,8 @@ debug mode.
 | `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`, i.e. `./data/schedule.json` on the host) | Schedule location |
 | `FOCUSFLOW_UID` / `FOCUSFLOW_GID` | `1000` / `1000` | Docker only, set in `.env`: the user the server runs as, which must own `./data` |
 | `TZ` | system zone (UTC in Docker) | Server timezone, used when no household timezone is set |
-| `FOCUSFLOW_API_KEY` | `focusflow-dummy-key` | The key every `/api/` request must send (see [API key](#api-key)) |
+| `FOCUSFLOW_API_KEY` | `focusflow-dummy-key` | The shared key every `/api/` request can send (see [API key](#api-key)); `off` to accept only device tokens |
+| `TOKENS_FILE` | `tokens.json` next to the schedule | Device tokens (hashes) made with `focusflow-token` |
 | `COMPLETE_EXPIRY_SECONDS` | `10` | How long the gold COMPLETE card is shown |
 | `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
 | `HISTORY_FILE` | next to the schedule (Docker: `/app/data/history.db`) | Progress history database |
@@ -382,6 +385,46 @@ keyboard works in it. The key is kept when the app is updated.
 
 Refused requests are logged at most once a minute per device, so a device
 without the key doesn't fill the log.
+
+### Device tokens (`focusflow-token`)
+
+Instead of one shared key, give each device its own token. The
+`focusflow-token` tool makes and revokes them **offline**, on the Pi, in the
+folder with `docker-compose.yml`, as your normal user (not with `sudo`). It
+needs no network and no running server.
+
+```bash
+./focusflow-token create "Kitchen tablet" --role tablet --qr
+./focusflow-token create "Mum's phone" --role parent
+./focusflow-token list
+./focusflow-token revoke "Mum's phone"
+```
+
+| Role | Can do |
+|---|---|
+| `tablet` | Show the display only (`GET /api/state`, `GET /api/time`). It can't resolve tasks, change the schedule or settings, or download backups. |
+| `parent` | Everything |
+
+- `create` prints the token **once**, with a set-up link (`…/#key=<token>`)
+  to open on the device: the page saves the token. `--qr` also shows the
+  link as a QR code, if `qrencode` is installed (`sudo apt install
+  qrencode`). `--url https://172.30.1.1:8443` makes the link use HTTPS.
+- Only a SHA-256 hash of each token is kept, in `data/tokens.json`
+  (readable only by you), so a token can't be read back from the Pi.
+  Lost one? Revoke it and create a new one.
+- The server re-reads the file on every request: new and revoked tokens
+  take effect at once, without a restart.
+- Tokens look like `fft_<id>_<secret>`; `list` shows the id, never the
+  token.
+- A tablet token used on an admin page is refused (`403`), and the page asks
+  for a parent token.
+- Tokens aren't included in backups (a restore could otherwise bring back
+  a revoked token); create them again after moving to a new Pi.
+
+**The shared key alongside tokens:** the dummy key stops working as soon as
+any token exists. Your own `FOCUSFLOW_API_KEY` keeps working as a parent key
+until you set `FOCUSFLOW_API_KEY=off` in `.env` and restart; then only
+tokens are accepted.
 
 ### Resolve Task
 
@@ -793,9 +836,10 @@ on boot, and app pinning.
 - Task flags, done sets and mute settings are stored in Redis. After a Redis
   restart, only what was in Redis's last periodic snapshot (on the
   `redis-data` volume) comes back.
-- There is one API key, shared by every device. Without HTTPS it's sent in
-  plain text, so anyone on the network who can watch traffic can read it.
-  Set up [HTTPS](#https-with-your-own-ca), and use FocusFlow only on a
+- Without HTTPS, keys and tokens are sent in plain text, so anyone on the
+  network who can watch traffic can read them. Set up
+  [HTTPS](#https-with-your-own-ca), give each device its own
+  [token](#device-tokens-focusflow-token), and use FocusFlow only on a
   trusted home network.
 - There's no midnight rollover job. Old done sets expire after 24 hours.
 - The admin page needs network access to the server.

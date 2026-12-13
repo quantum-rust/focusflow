@@ -41,6 +41,14 @@ REWARD_POINTS: int = 7
 # warns at startup while it's in use.
 DUMMY_API_KEY: str = "focusflow-dummy-key"
 API_KEY: str = os.environ.get("FOCUSFLOW_API_KEY", DUMMY_API_KEY)
+# Per-device tokens made with ./focusflow-token (only their hashes). The
+# shared key above works alongside them as a parent key, except the dummy
+# key, which stops working once any token exists. FOCUSFLOW_API_KEY=off
+# turns the shared key off completely.
+TOKENS_FILE: str = os.environ.get(
+    "TOKENS_FILE",
+    os.path.join(os.path.dirname(DEFAULT_SCHEDULE_FILE) or ".", "tokens.json"),
+)
 
 # --- CONSTANTS ------------------------------------------------------------
 VALID_DAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
