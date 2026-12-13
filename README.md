@@ -45,6 +45,8 @@ focusflow/
 ├── backup.py               # Backup and restore (.zip)
 ├── tokens.py               # Device tokens: create, check, revoke
 ├── focusflow-token         # Offline tool to make and revoke device tokens
+├── site/                   # Project website (Codeberg Pages)
+├── scripts/publish-site.sh # Publishes site/ to the pages branch
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -641,6 +643,31 @@ standard font otherwise (the pages load no web fonts).
 | `android/app/src/main/res/drawable*/ic_launcher*.xml` | Tablet app icon (light sea) |
 | `android/admin/src/main/res/drawable/ic_launcher*.xml` | Admin app icon (deep sea, with a check) |
 | `android/admin/src/main/res/drawable/ic_notification.xml` | Admin notification icon (the star) |
+
+## Website
+
+The project's website is in [`site/`](site/): a home page and a getting-started
+guide, plain HTML and CSS with no scripts, web fonts or tracking. Codeberg
+Pages serves it from the repository's `pages` branch at
+**https://denisotoole.codeberg.page/focusflow/**.
+
+To publish changes, commit them on `devel`, then run:
+
+```bash
+./scripts/publish-site.sh
+```
+
+It copies the committed `site/` folder onto the `pages` branch (creating
+it the first time) and pushes it. The screenshots in `site/img/screens/` come
+from a demo instance with made-up names.
+
+**App downloads.** The site's download buttons point to the repository's
+[Releases](https://codeberg.org/denisotoole/focusflow/releases). To publish
+the Android apps, open Releases on Codeberg, choose **New release**, pick the
+version's tag (for example `v0.10.0`), and attach `android/focusflow-kiosk.apk`
+and `android/focusflow-admin.apk`. The APKs connect to the address they were
+built for (`172.30.1.1` unless you change it), which the getting-started
+guide tells people.
 
 ## Therapeutic Context
 

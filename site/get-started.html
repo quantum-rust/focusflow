@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started with FocusFlow</title>
+<meta name="description" content="Set up FocusFlow at home: a Raspberry Pi running FocusFlow, the tablet app on the wall and the admin app on a parent's phone.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="FocusFlow home">
+      <img src="img/logo-mark.svg" alt="">
+      <span class="brand-name">Focus<span>Flow</span></span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="./#how">How it works</a>
+      <a href="./#features">Features</a>
+      <a href="./#screens">Screens</a>
+      <a href="get-started.html" aria-current="page">Get started</a>
+      <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section>
+    <div class="wrap guide">
+      <p class="eyebrow">Get started</p>
+      <h1>Set up FocusFlow at home</h1>
+      <p class="lead">A Raspberry Pi runs FocusFlow on your home network. A tablet on the wall shows the day, and parents use the FocusFlow Admin app on their phones.</p>
+
+      <p class="note"><strong>Before you start:</strong> FocusFlow is still before its 1.0 release. Use it on a trusted home network, and see the <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/README.md">README</a> for the details behind each step.</p>
+
+      <h2 id="needs">What you'll need</h2>
+      <ul class="needs">
+        <li><strong>A Raspberry Pi</strong> (or any small Linux computer) with Docker, on your home network.</li>
+        <li><strong>An Android tablet</strong> for the wall, Android 5 or newer.</li>
+        <li><strong>An Android phone</strong> for each parent, Android 8 or newer.</li>
+        <li><strong>A computer</strong> to reach the Pi, and optionally to install the apps over USB.</li>
+      </ul>
+
+      <h2 id="address"><span class="num">1</span>Give the Pi a fixed address</h2>
+      <p>The tablet and phones find FocusFlow by the Pi's address, so it mustn't change. In your router, reserve an address for the Pi (often called a DHCP reservation).</p>
+      <p>The apps on the <a href="https://codeberg.org/denisotoole/focusflow/releases">Releases</a> page look for FocusFlow at <code>172.30.1.1</code>. Either give the Pi that address on your network, or build the apps with your own address (<a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/android/README.md">how to build them</a>).</p>
+
+      <h2 id="docker"><span class="num">2</span>Install Docker on the Pi</h2>
+      <p>Follow Docker's own guide for <a href="https://docs.docker.com/engine/install/debian/">Debian and Raspberry Pi OS</a>, including Docker Compose. Then check it works:</p>
+<pre><code>docker compose version</code></pre>
+
+      <h2 id="install"><span class="num">3</span>Get FocusFlow and start it</h2>
+      <p>On the Pi, as your normal user:</p>
+<pre><code>git clone https://codeberg.org/denisotoole/focusflow.git
+cd focusflow
+git checkout devel
+mkdir -p data certs
+docker compose up -d --build</code></pre>
+      <p>FocusFlow runs as your own user so you can edit its files without <code>sudo</code>. If <code>id -u</code> doesn't print <code>1000</code>, tell it your user before starting:</p>
+<pre><code>printf 'FOCUSFLOW_UID=%s\nFOCUSFLOW_GID=%s\n' "$(id -u)" "$(id -g)" &gt; .env</code></pre>
+
+      <h2 id="keys"><span class="num">4</span>Make a key for each device</h2>
+      <p>Each tablet and phone gets its own key. The <code>focusflow-token</code> tool makes them on the Pi, offline, and shows each one as a QR code. Install the QR code helper once:</p>
+<pre><code>sudo apt install qrencode</code></pre>
+      <p>Then make a key for each parent's phone and for the tablet:</p>
+<pre><code>./focusflow-token create "Mum's phone" --role parent --qr
+./focusflow-token create "Kitchen tablet" --role tablet --qr</code></pre>
+      <p>Each key is shown only once, so keep the terminal open until you've scanned it (step 6). A tablet key can only show the display; a parent key can do everything. If a phone is lost, <code>./focusflow-token revoke "Mum's phone"</code> stops its key at once.</p>
+
+      <h2 id="apps"><span class="num">5</span>Install the apps</h2>
+      <ul>
+        <li>On the <strong>tablet</strong>, install <code>focusflow-kiosk.apk</code>; on each <strong>phone</strong>, install <code>focusflow-admin.apk</code>. Both are on the <a href="https://codeberg.org/denisotoole/focusflow/releases">Releases</a> page. Android will ask you to allow installing apps from your browser.</li>
+        <li>On the tablet, press Home and choose <strong>FocusFlow &rarr; Always</strong>, so it starts on its own and stays in front.</li>
+        <li>On the phone, open FocusFlow Admin, allow notifications, and let it ignore battery optimisation so notifications arrive on time.</li>
+      </ul>
+
+      <h2 id="scan"><span class="num">6</span>Scan the QR codes</h2>
+      <p>Scan the tablet's QR code with the tablet's camera, and each parent's code with their phone. The FocusFlow app opens and asks <strong>Set up FocusFlow?</strong>. Choose <strong>Set up</strong>, and it checks the key with the Pi and saves it. If your camera only copies the link (LineageOS's camera does this), just open the FocusFlow app afterwards; on the tablet, press Home. It finds the copied code and asks.</p>
+
+      <h2 id="week"><span class="num">7</span>Plan the week</h2>
+      <p>In the admin app, open <strong>Weekly schedule &amp; tasks</strong>:</p>
+      <ul>
+        <li>Tap <strong>+ Add task</strong>, or an empty part of a day, and choose who it's for. Add a new person from the same list.</li>
+        <li>Choose <strong>Everyone</strong> for tasks the whole family does, like dinner.</li>
+        <li>Under <strong>Assignee Colours &amp; Sight</strong>, pick each child's colour, and set their colour vision or sight if they need it.</li>
+        <li>Under <strong>Progress &amp; rewards</strong>, set each child's day target, and agree what a full star earns.</li>
+      </ul>
+
+      <h2 id="keep"><span class="num">8</span>Keep it running</h2>
+      <ul>
+        <li><strong>Backups:</strong> the admin page's <strong>Download backup</strong> saves everything in one file; <strong>Restore from backup&hellip;</strong> puts it back.</li>
+        <li><strong>Updates:</strong> on the Pi, in the focusflow folder, run <code>git pull</code> then <code>docker compose up -d --build</code>.</li>
+        <li><strong>HTTPS:</strong> if you run your own certificate authority, FocusFlow can use it. See <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/README.md#https-with-your-own-ca">HTTPS with your own CA</a>.</li>
+      </ul>
+
+      <div class="actions">
+        <a class="btn btn-primary" href="https://codeberg.org/denisotoole/focusflow/releases">Download the apps</a>
+        <a class="btn btn-ghost" href="./">Back to the overview</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>&copy; 2026 Denis O'Toole &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/LICENSE">FocusFlow Non-Commercial License</a></span>
+    <span>Free for personal, educational and non-commercial use &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source on Codeberg</a></span>
+  </div>
+</footer>
+</body>
+</html>

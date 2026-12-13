@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FocusFlow: calm daily routines for children with ADHD</title>
+<meta name="description" content="FocusFlow is a wall tablet that shows each child what to do now and next, so reminders come from the screen, not from a parent. Runs on your own Raspberry Pi.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="FocusFlow home">
+      <img src="img/logo-mark.svg" alt="">
+      <span class="brand-name">Focus<span>Flow</span></span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="get-started.html">Get started</a>
+      <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">For families managing ADHD</p>
+        <h1>The screen gives the reminder, so you don't have to.</h1>
+        <p class="lead">FocusFlow is a tablet on the wall that shows each child what to do now and what comes next. Parents confirm from their phone, and a reward star fills one day at a time. It runs on your own Raspberry Pi, at home.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="get-started.html">Set it up</a>
+          <a class="btn btn-ghost" href="https://codeberg.org/denisotoole/focusflow/releases">Download the apps</a>
+        </div>
+      </div>
+      <figure style="margin: 0">
+        <div class="device"><img src="img/screens/tablet.png" width="1280" height="800" alt="The FocusFlow tablet showing three children's columns: Sam brushing teeth with six minutes left, Alex's shower overdue and waiting for a parent while homework runs, and Robin's 'Feed the cat' marked complete in gold."></div>
+        <figcaption class="caption">One column per child: what's overdue, what's happening now, and what's next.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="why">
+    <div class="wrap">
+      <h2 id="why">A neutral screen, not another argument</h2>
+      <p class="section-lead">Reminders from a parent can turn into negotiation. FocusFlow moves the prompt onto a calm, predictable display, and keeps the parent out of the moment. It's designed to support professional therapy such as Parent Management Training, not to replace it.</p>
+      <div class="principles">
+        <div class="principle">
+          <span class="num">1</span>
+          <h3>The screen doesn't negotiate</h3>
+          <p>The tablet shows the task and a timer. It doesn't answer back, and nobody has to nag.</p>
+        </div>
+        <div class="principle">
+          <span class="num">2</span>
+          <h3>Nothing resolves itself</h3>
+          <p>When time runs out, the task waits for a parent to mark it complete or missed. Waiting it out doesn't make it go away.</p>
+        </div>
+        <div class="principle">
+          <span class="num">3</span>
+          <h3>Progress you can see</h3>
+          <p>Each good day turns one point of a seven-pointed star gold. A full star earns the reward you've agreed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">How it works</h2>
+      <p class="section-lead">Three pieces, all on your home network: a Raspberry Pi runs FocusFlow, a tablet shows the day, and parents use their phones.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-text">
+            <p class="eyebrow">On the wall</p>
+            <h3>The tablet shows what to do now</h3>
+            <p>Each child has a column in their own colour. A task starts with that child's own sound, counts down, and stays on screen until a parent resolves it. An overdue task never hides the one that's happening now.</p>
+            <ul>
+              <li>Big, clear cards that read across the room</li>
+              <li>A friendly clock and the next few tasks when nothing is due</li>
+              <li>Spoken announcements for children with low vision</li>
+            </ul>
+          </div>
+          <div class="device"><img src="img/screens/tablet-idle.png" width="1280" height="800" alt="The tablet's idle screen: a large clock, the next tasks, and a seven-pointed star for each child with some points filled in gold." loading="lazy"></div>
+        </div>
+        <div class="step">
+          <div class="step-text">
+            <p class="eyebrow">In your pocket</p>
+            <h3>Parents confirm from their phone</h3>
+            <p>The FocusFlow Admin app shows every child's tasks. Mark a task complete or missed with one tap. While you're at home, it notifies you when a task starts and when its time is up, with Complete and Missed buttons right in the notification.</p>
+          </div>
+          <div class="phone"><img src="img/screens/admin-phone.png" width="780" height="1688" alt="The admin page on a phone, listing tasks with Complete and Missed buttons; an overdue shower, two active tasks and a completed one." loading="lazy"></div>
+        </div>
+        <div class="step">
+          <div class="step-text">
+            <p class="eyebrow">Over the week</p>
+            <h3>A star fills, one day at a time</h3>
+            <p>When a child completes their day's target (80% of their tasks unless you choose otherwise), one point of their star turns gold. Seven points complete the star; the next day a new one begins. You can add or remove a point by hand, and see how every day went.</p>
+          </div>
+          <div class="phone"><img src="img/screens/rewards-phone.png" width="780" height="1688" alt="The Progress and Rewards page: Sam's star with five of seven points gold, and a table of the last days with tasks done and the days that earned a point." loading="lazy"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="band" aria-labelledby="features-title">
+    <div class="wrap">
+      <h2 id="features-title">Made for real family life</h2>
+      <p class="section-lead">Everything a busy household needs, and nothing that sends your family's routine anywhere else.</p>
+      <div class="features">
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+          <h3>A week at a glance</h3>
+          <p>Plan the whole week in a calendar, Sunday first. Tap a day to add a task, or a task to change it.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M15.5 14.6c2.6-.3 4.8 1.2 5.5 4.4"/></svg>
+          <h3>Everyone tasks</h3>
+          <p>Give a task to everyone, like dinner or tidying up. Each child gets their own copy and their own credit.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.4 5.6 6 .5-4.6 4 1.4 5.9L12 15.4l-5.2 3.1 1.4-5.9-4.6-4 6-.5z"/></svg>
+          <h3>Reward stars</h3>
+          <p>A seven-pointed star for each child, filled automatically from the day's tasks, with a parent's say over every point.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <h3>Colour vision support</h3>
+          <p>For a child with protanopia, deuteranopia, tritanopia or achromatopsia, colours are chosen that they can tell apart, and overdue tasks get stripes and a label.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+          <h3>Spoken tasks</h3>
+          <p>For a child with low vision or no sight, the tablet reads their tasks aloud, and a tap on their column repeats them.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+          <h3>Gentle notifications</h3>
+          <p>The parent's phone hears about tasks that start or run out of time, and can confirm them without opening the app.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>
+          <h3>Private by design</h3>
+          <p>Runs on your own Raspberry Pi, on your home network. No cloud, no accounts, no tracking. Your routine stays in your house.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+          <h3>A key for each device</h3>
+          <p>Each tablet and phone gets its own key from a QR code; a tablet's key can only show the display. Lose a phone? Revoke its key alone.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v12a1 1 0 01-1 1H4a1 1 0 01-1-1V8"/><path d="M1.5 3.5h21v4.5h-21zM10 12h4"/></svg>
+          <h3>Backups in one file</h3>
+          <p>Download the schedule, the reward history and settings in one file from the admin page, and restore it any time.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-title">
+    <div class="wrap">
+      <h2 id="screens-title">A look around</h2>
+      <p class="section-lead">Sample family, sample tasks: these are the real screens.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <img src="img/screens/schedule.png" width="1280" height="860" alt="The weekly schedule: a table with days Sunday to Saturday across the top and start times down the side, each task in its child's colour." loading="lazy">
+          <figcaption>The weekly schedule. Tap a day to add a task, or a task to change it.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="img/screens/tablet.png" width="1280" height="800" alt="The tablet with three children's columns, an overdue task, active countdowns and a completed task in gold." loading="lazy">
+          <figcaption>The tablet. Overdue tasks wait for a parent; completed ones shine gold for a moment.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="start-title">
+    <div class="wrap">
+      <div class="cta">
+        <div>
+          <h2 id="start-title">Ready to try it at home?</h2>
+          <p>You'll need a Raspberry Pi (or any small Linux computer), an Android tablet for the wall, and an Android phone. The step-by-step guide walks you through it.</p>
+        </div>
+        <div class="actions" style="margin-top: 0">
+          <a class="btn btn-primary" href="get-started.html">Get started</a>
+          <a class="btn btn-ghost" href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">See the source</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>&copy; 2026 Denis O'Toole &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel/LICENSE">FocusFlow Non-Commercial License</a></span>
+    <span>Free for personal, educational and non-commercial use &middot; <a href="https://codeberg.org/denisotoole/focusflow/src/branch/devel">Source on Codeberg</a></span>
+  </div>
+</footer>
+</body>
+</html>
