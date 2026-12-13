@@ -132,9 +132,32 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Set up FocusFlow")
                 .setMessage("Use this set-up code on this tablet? It replaces the key this tablet uses now.")
-                .setPositiveButton("Set up", (d, w) -> webView.loadUrl(KIOSK_URL + "/#key=" + token))
+                .setPositiveButton("Set up", (d, w) -> applySetup(token))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Check the code with the server, then reload the page with it. */
+    private void applySetup(String token) {
+        Toast.makeText(this, "Checking the set-up code\u2026", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String[] error = new String[1];
+            int status = SetupLink.check(KIOSK_URL, token, error);
+            runOnUiThread(() -> {
+                if (isFinishing() || webView == null) return;
+                if (status == 200) {
+                    webView.loadUrl(SetupLink.pageUrl(KIOSK_URL, "/", token));
+                    Toast.makeText(this, "FocusFlow is set up on this tablet.", Toast.LENGTH_LONG).show();
+                } else {
+                    Log.w(TAG, "Set-up code not accepted: " + status + " " + error[0]);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Couldn't set up FocusFlow")
+                            .setMessage(SetupLink.problem(status, KIOSK_URL, error[0]))
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
+            });
+        }, "focusflow-setup").start();
     }
 
     /**

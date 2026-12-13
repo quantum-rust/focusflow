@@ -409,8 +409,11 @@ needs no network and no running server.
   - an **app link**, `focusflow://kiosk/setup?token=…` for a tablet token
     or `focusflow://admin/setup?token=…` for a parent token. On a device
     with the FocusFlow app installed it opens that app (kiosk or admin),
-    which asks "Set up FocusFlow?" and then saves the token. The server is
-    always the one the app was built for; the link carries only the token.
+    which asks "Set up FocusFlow?", checks the code with the server, and
+    then saves it. If the server refuses the code (revoked, made on another
+    server, or a server not yet rebuilt with token support) or can't be
+    reached, the app says so instead. The server is always the one the app
+    was built for; the link carries only the token.
   - a **web link**, `…/#key=<token>`, for a web browser instead.
 
   `--qr` shows the **app link** as a QR code, if `qrencode` is installed

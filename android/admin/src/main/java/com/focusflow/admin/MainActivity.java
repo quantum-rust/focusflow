@@ -134,9 +134,34 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Set up FocusFlow")
                 .setMessage("Use this set-up code on this phone? It replaces the key this phone uses now.")
-                .setPositiveButton("Set up", (d, w) -> webView.loadUrl(Api.base() + "/admin#key=" + token))
+                .setPositiveButton("Set up", (d, w) -> applySetup(token))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Check the code with the server, then save it and reload the page. */
+    private void applySetup(String token) {
+        Toast.makeText(this, "Checking the set-up code\u2026", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String[] error = new String[1];
+            int status = SetupLink.check(Api.base(), token, error);
+            runOnUiThread(() -> {
+                if (isFinishing() || webView == null) return;
+                if (status == 200) {
+                    Prefs.setApiKey(this, token);          // for notifications too
+                    WatchService.start(this, true);
+                    webView.loadUrl(SetupLink.pageUrl(Api.base(), "/admin", token));
+                    Toast.makeText(this, "FocusFlow is set up on this phone.", Toast.LENGTH_LONG).show();
+                } else {
+                    Log.w(TAG, "Set-up code not accepted: " + status + " " + error[0]);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Couldn't set up FocusFlow")
+                            .setMessage(SetupLink.problem(status, Api.base(), error[0]))
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
+            });
+        }, "focusflow-setup").start();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})

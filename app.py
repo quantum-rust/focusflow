@@ -72,6 +72,9 @@ except Exception:
 app = Flask(__name__, static_folder="static", static_url_path="")
 # Largest request accepted (a backup upload is the biggest); larger ones get 413.
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+# Pages and scripts: browsers and the apps' WebViews check for a newer copy
+# every time (a 304 when unchanged), so an update reaches them straight away.
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 
 token_store = tokens.TokenStore(TOKENS_FILE)
 

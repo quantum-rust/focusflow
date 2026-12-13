@@ -3,6 +3,9 @@ package com.focusflow.admin;
 import android.content.Intent;
 import android.net.Uri;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 import java.util.regex.Pattern;
 
 /**
@@ -22,6 +25,57 @@ final class SetupLink {
     static boolean isLink(Intent intent) {
         return intent != null && Intent.ACTION_VIEW.equals(intent.getAction())
                 && intent.getData() != null && SCHEME.equals(intent.getData().getScheme());
+    }
+
+    /**
+     * Ask the server whether it accepts the token: GET /api/state, which
+     * every valid token may call. Returns the HTTP status, or -1 if the
+     * server couldn't be reached (the message is in {@code error[0]}).
+     * Call off the main thread.
+     */
+    static int check(String base, String token, String[] error) {
+        base = trim(base);
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/state").openConnection();
+            c.setConnectTimeout(5_000);
+            c.setReadTimeout(5_000);
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            return c.getResponseCode();
+        } catch (Exception e) {
+            error[0] = e.getMessage() != null ? e.getMessage() : e.toString();
+            return -1;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /**
+     * The page to load with the token. "?setup=" makes it a real page load
+     * (not just a change of the #), so the page picks the key up even if
+     * the WebView has an older copy of its script.
+     */
+    static String pageUrl(String base, String path, String token) {
+        return trim(base) + path + "?setup=" + System.currentTimeMillis() + "#key=" + token;
+    }
+
+    private static String trim(String base) {
+        return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+    }
+
+    /** What to tell the person when the server didn't accept the code. */
+    static String problem(int status, String base, String error) {
+        if (status == 401) {
+            return "The FocusFlow server didn't accept this set-up code. It may have been "
+                    + "revoked, or made on another server, or the server may not have the "
+                    + "token update yet (on the Pi: git pull, then docker compose up -d --build).";
+        }
+        if (status == -1) {
+            return "Couldn't reach FocusFlow at " + base + " (" + error + "). Check this "
+                    + "device is on the home network, then scan the code again.";
+        }
+        return "The FocusFlow server answered with an error (HTTP " + status + "). "
+                + "Try again in a moment.";
     }
 
     /** The token from a set-up link for this app (host), or null. */

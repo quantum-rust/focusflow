@@ -21,8 +21,9 @@ versions may contain breaking changes).
   off. Tokens aren't included in backups.
   - **QR codes set up the app, not a browser.** `--qr` encodes a
     `focusflow://kiosk/setup` or `focusflow://admin/setup` link that opens
-    the matching FocusFlow app, which asks, then saves the token. A web link
-    is still printed for setting up a browser.
+    the matching FocusFlow app, which asks, checks the code with the server
+    and then saves it, or says why it can't (code refused, server
+    unreachable). A web link is still printed for setting up a browser.
 - **Logo and colours.** The FocusFlow mark, a golden seven-pointed star
   rising over calm water, with a sea-and-sky palette. New launcher icons for
   both Android apps (the tablet's on a light sea, the admin app's on deep sea
@@ -79,6 +80,13 @@ versions may contain breaking changes).
   issues for 1.0.0.
 
 ### Fixed
+- **Setting up the app from a QR code could end at an empty key prompt.**
+  The app handed the key over by changing only the page address's `#`
+  part, which an older cached copy of the page script ignored. The app now
+  checks the code with the server first and then loads the page afresh,
+  and the server tells browsers and the apps to check for newer page files
+  every time (`Cache-Control: no-cache`), so updates reach them straight
+  away.
 - **The colour palette ignored taps.** It was drawn underneath its own
   backdrop, so tapping a colour tapped the backdrop instead, which closed the
   palette without changing anything. This affected people's colours and the

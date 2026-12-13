@@ -31,7 +31,11 @@
     if (!m) return false;
     setKey(decodeURIComponent(m[1]).trim());
     const rest = location.hash.replace(/(^#|&)key=[^&]*/, '$1').replace(/^#&/, '#');
-    history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest));
+    // The FocusFlow apps add ?setup=<time> to force a real page load; drop it.
+    const query = new URLSearchParams(location.search);
+    query.delete('setup');
+    const search = query.toString() ? `?${query}` : '';
+    history.replaceState(null, '', location.pathname + search + (rest === '#' ? '' : rest));
     return true;
   }
   takeKeyFromAddress();

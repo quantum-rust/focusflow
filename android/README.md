@@ -140,8 +140,10 @@ Both apps open `focusflow://` set-up links, which `./focusflow-token create
 | `focusflow://kiosk/setup?token=fft_…` | Kiosk app | tablet |
 | `focusflow://admin/setup?token=fft_…` | Admin app | parent |
 
-The app asks before using the code, then loads its page with the token,
-which the page saves. Only a well-formed token is accepted, and only the
+The app asks before using the code, checks it with the server
+(`GET /api/state`), then loads its page with the token, which the page
+saves; the admin app also keeps it for notifications. If the server refuses
+the code or can't be reached, the app shows why instead. Only a well-formed token is accepted, and only the
 token comes from the link: the server is the one the app was built for.
 
 To try one without a QR code, from your PC:
