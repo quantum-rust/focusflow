@@ -4,3 +4,7 @@ redis-compose.yml
 .env
 data/*
 !data/.gitkeep
+# Certificates and keys stay on the machine they belong to.
+certs/
+android/ca/
+*.key

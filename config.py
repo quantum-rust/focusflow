@@ -18,6 +18,14 @@ DEFAULT_SCHEDULE_FILE: str = os.environ.get("SCHEDULE_FILE", "schedule.json")
 COMPLETE_EXPIRY_SECONDS: int = int(os.environ.get("COMPLETE_EXPIRY_SECONDS", "10"))
 DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86400"))
 
+# HTTPS: a certificate (with any intermediate CA certificates after it) and
+# its private key, issued by your CA. When both files exist the server
+# serves HTTPS on HTTPS_PORT; otherwise plain HTTP on HTTP_PORT.
+TLS_CERT_FILE: str = os.environ.get("TLS_CERT_FILE", "certs/server.crt")
+TLS_KEY_FILE: str = os.environ.get("TLS_KEY_FILE", "certs/server.key")
+HTTP_PORT: int = int(os.environ.get("HTTP_PORT", "8080"))
+HTTPS_PORT: int = int(os.environ.get("HTTPS_PORT", "8443"))
+
 # Progress history (SQLite), next to the schedule unless set.
 HISTORY_FILE: str = os.environ.get(
     "HISTORY_FILE",
@@ -40,6 +48,10 @@ VALID_DAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 COLOR_DEFICIENCY_TYPES: tuple[str, ...] = (
     "protanopia", "deuteranopia", "tritanopia", "achromatopsia",
 )
+
+# The virtual assignee: tasks given to "Everyone" become tasks for every
+# other assignee (each resolved on its own). Matched without regard to case.
+EVERYONE: str = "Everyone"
 
 # Optional per-person sight setting (schedule "sight"): "low" for low vision,
 # "none" for no sight. Either turns on spoken announcements on the tablet.

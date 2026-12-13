@@ -259,14 +259,20 @@
     const p = lab(simLin(a, vision)), q = lab(simLin(b, vision));
     return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   }
-  const viewersIn = schedules => Object.keys(schedules).filter(v => visionOf(schedules[v]));
+  // "Everyone" is virtual: its tasks go to every other assignee, so it has
+  // no column on the tablet and isn't part of colour checks.
+  const EVERYONE = 'Everyone';
+  const isEveryone = n => typeof n === 'string' && n.trim().toLowerCase() === EVERYONE.toLowerCase();
+  const viewersIn = schedules => Object.keys(schedules)
+    .filter(v => !isEveryone(v) && visionOf(schedules[v]));
   // Who might mix up `colour` (for `person`) with another person's colour?
   // Returns [{other, viewer}], checked for each person with a colour deficiency.
   function clashes(person, colour, schedules) {
+    if (isEveryone(person)) return [];
     const out = [];
     const viewers = viewersIn(schedules);
     for (const other of Object.keys(schedules)) {
-      if (other === person) continue;
+      if (other === person || isEveryone(other)) continue;
       const oc = schedules[other].color || DEFAULT_COLOR;
       for (const v of viewers) {
         if (distance(colour, oc, schedules[v].color_deficiency) < CLASH_DE) { out.push({ other, viewer: v }); break; }
@@ -280,7 +286,7 @@
     const visions = [null, ...new Set(viewersIn(schedules).map(v => schedules[v].color_deficiency))];
     let worst = Infinity;
     for (const other of Object.keys(schedules)) {
-      if (other === person) continue;
+      if (other === person || isEveryone(other)) continue;
       const oc = schedules[other].color || DEFAULT_COLOR;
       for (const vis of visions) worst = Math.min(worst, distance(colour, oc, vis));
     }
@@ -493,19 +499,25 @@
 
   // --- FLOATING EDITOR ----------------------------------------------------
   function fillPeople(selected) {
-    const names = Object.keys(current.schedules || {});
+    const all = Object.keys(current.schedules || {});
+    const names = all.filter(p => !isEveryone(p));
     const opts = names.map(p => {
       const o = el('option', '', displayName(p));
       o.value = p;
       return o;
     });
+    // Everyone is always offered, whether or not it has tasks yet.
+    const everyone = all.find(isEveryone) || EVERYONE;
+    const all1 = el('option', '', `${displayName(everyone)} (all assignees)`);
+    all1.value = everyone;
+    opts.push(all1);
     const add = el('option', '', '+ Add new person…');
     add.value = NEW_PERSON;
     const placeholder = el('option', '', '— Choose —');
     placeholder.value = '';
     placeholder.disabled = true;
     elPerson.replaceChildren(placeholder, ...opts, add);
-    if (selected && names.includes(selected)) elPerson.value = selected;
+    if (selected && (names.includes(selected) || selected === everyone)) elPerson.value = selected;
     else if (names.length === 0) elPerson.value = NEW_PERSON;
     else if (names.length === 1) elPerson.value = names[0];
     else elPerson.value = '';
@@ -653,7 +665,9 @@
       }
       if (!replaced) {
         if (!sched.schedules[person]) {
-          sched.schedules[person] = { color: isNew ? elNewColor.dataset.color : DEFAULT_COLOR, beeps: 1, tasks: [] };
+          sched.schedules[person] = isEveryone(person)
+            ? { color: suggestColour(), tasks: [] }
+            : { color: isNew ? elNewColor.dataset.color : DEFAULT_COLOR, beeps: 1, tasks: [] };
         }
         const cfg = sched.schedules[person];
         cfg.tasks = cfg.tasks || [];
@@ -810,7 +824,8 @@
 
   // --- ASSIGNEE COLOURS AND COLOUR VISION -----------------------------------
   function renderPeople(schedules) {
-    const people = Object.keys(schedules);
+    // Real people first, Everyone last.
+    const people = Object.keys(schedules).sort((a, b) => isEveryone(a) - isEveryone(b));
     if (people.length === 0) {
       elPeopleList.replaceChildren(el('li', 'empty', 'No people yet. Add one with + Add task.'));
       return;
@@ -835,6 +850,13 @@
         el('div', 'person-name', displayName(person)),
         el('div', 'person-count', `${colourName(colour)} · ${n} task${n === 1 ? '' : 's'}`),
       );
+      if (isEveryone(person)) {
+        // Virtual: just a colour for its tasks in the table above.
+        info.appendChild(el('div', 'person-count',
+          'Its tasks are given to every assignee, who each complete them separately.'));
+        li.append(btn, info);
+        return li;
+      }
       const c = clashes(person, colour, schedules);
       if (c.length) {
         info.appendChild(el('div', 'person-warn', '\u26A0 ' + c.map(clashText).join('; ')));

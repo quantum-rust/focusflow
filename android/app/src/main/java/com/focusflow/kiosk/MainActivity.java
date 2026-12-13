@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
 import android.media.AudioManager;
+import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +20,7 @@ import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -185,6 +188,18 @@ public class MainActivity extends Activity {
                                         WebResourceResponse resp) {
             if (req.isForMainFrame() && resp.getStatusCode() >= 500) {
                 showOfflineAndRetry("HTTP " + resp.getStatusCode());
+            }
+        }
+
+        // HTTPS with the FocusFlow CA: see CaTrust.
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            if (CaTrust.acceptable(MainActivity.this, error, Uri.parse(KIOSK_URL))) {
+                handler.proceed();
+            } else {
+                Log.w(TAG, "Certificate refused: " + error);
+                handler.cancel();
+                showOfflineAndRetry("certificate not trusted");
             }
         }
 

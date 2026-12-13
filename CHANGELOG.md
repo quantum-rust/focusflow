@@ -9,6 +9,25 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+- **Everyone**, a virtual assignee. A task given to Everyone becomes a task
+  for every other assignee: each child gets their own copy on the tablet,
+  admin page and phone notifications, confirmed separately, and counting
+  toward their own star. Everyone has no column, star or report card, and
+  only a colour as a setting (other settings are refused). The weekly
+  schedule page always offers it as "Everyone (all assignees)". A child's own
+  task can't share a name with an Everyone task.
+- **Backup and restore** on the admin page. **Download backup** saves one
+  `.zip` with the schedule, the reward history and mute settings
+  (`GET /api/backup`); in the admin app it goes to Downloads/FocusFlow.
+  **Restore from backup…** checks the file, saves the current data as
+  `data/pre-restore-<time>.zip` (the last five are kept), then replaces it
+  (`POST /api/restore`).
+- **HTTPS with your own CA.** With `certs/server.crt` and `certs/server.key`
+  from your CA on the Pi, the server serves HTTPS on port 8443
+  (`TLS_CERT_FILE`, `TLS_KEY_FILE`, `HTTPS_PORT`); without them it stays on
+  plain HTTP. Building the Android apps with `CA_CERT=/path/to/ca.crt` makes
+  both trust that CA, connect to `https://172.30.1.1:8443` and refuse plain
+  HTTP.
 - **Progress and rewards.** Each person has a seven-pointed star; every day
   they complete at least 80% of their tasks (`REWARD_DAY_THRESHOLD`; late
   completions count) turns one shard gold. Seven points complete the star and
@@ -33,6 +52,10 @@ versions may contain breaking changes).
   task starts and when its time is up. Time's-up notifications have
   **Complete** and **Missed** buttons that resolve the task directly. The
   app gets the API key from the page once it's entered there.
+
+### Security
+- Requests larger than 20 MB are refused (`413`). This was one of the known
+  issues for 1.0.0.
 
 ### Fixed
 - **The colour palette ignored taps.** It was drawn underneath its own

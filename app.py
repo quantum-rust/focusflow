@@ -7,6 +7,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import ssl
 import threading
 import time
 from datetime import datetime
@@ -16,6 +17,10 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from config import (
     API_KEY,
+    HTTP_PORT,
+    HTTPS_PORT,
+    TLS_CERT_FILE,
+    TLS_KEY_FILE,
     COMPLETE_EXPIRY_SECONDS,
     DUMMY_API_KEY,
     REWARD_DAY_THRESHOLD,
@@ -27,6 +32,7 @@ from config import (
     logger,
     resolve_schedule_tz,
 )
+import backup
 import history
 from state import (
     clear_task_flag,
@@ -36,6 +42,7 @@ from state import (
     get_date_for_tz,
     get_day_key_for_tz,
     get_local_now_ms,
+    is_everyone,
     parse_time_str_to_ms,
     redis_client,
     schedule_cache,
@@ -61,6 +68,8 @@ except Exception:
 # --- FLASK APP -----------------------------------------------------------
 
 app = Flask(__name__, static_folder="static", static_url_path="")
+# Largest request accepted (a backup upload is the biggest); larger ones get 413.
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 if not API_KEY:
     logger.critical("FOCUSFLOW_API_KEY is set but empty. Set a key, or unset it "
@@ -177,6 +186,9 @@ def update_assignee() -> Response:
     if not settings:
         return jsonify({"error": "No settings to change"}), 400
     errors = validate_person_settings(person, settings)
+    if is_everyone(person):
+        errors += [f"{k} can't be set for {person}; set it for each assignee."
+                   for k in settings if k != "color"]
     if errors:
         return jsonify({"error": "Validation failed", "details": errors}), 400
 
@@ -226,7 +238,7 @@ def get_state() -> Response:
     now_ms = get_local_now_ms()
     tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
     day_key = get_day_key_for_tz(now_ms, tz)
-    schedules = schedule_cache.get_schedules()
+    schedules = schedule_cache.get_people()
 
     today = get_date_for_tz(now_ms, tz)
 
@@ -292,7 +304,7 @@ def resolve_task() -> Response:
 
         # Progress history: completed before its time was up counts as on time.
         on_time = False
-        cfg = schedule_cache.get_schedules().get(person)
+        cfg = schedule_cache.get_people().get(person)
         if isinstance(cfg, dict):
             for t in tasks_for_day(cfg, day_key):
                 if t.get("task") == task:
@@ -357,7 +369,7 @@ def get_progress() -> Response:
     now_ms = get_local_now_ms()
     tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
     today = get_date_for_tz(now_ms, tz)
-    schedules = schedule_cache.get_schedules()
+    schedules = schedule_cache.get_people()
     return jsonify([
         {"person": name, "color": (cfg or {}).get("color", "#666666"),
          **history.progress(name, today, reward_threshold(cfg))}
@@ -369,7 +381,7 @@ def give_reward() -> Response:
     """A parent gave the reward: start a new star tomorrow."""
     data = request.get_json(silent=True) or {}
     person = data.get("person")
-    if not isinstance(person, str) or person not in schedule_cache.get_schedules():
+    if not isinstance(person, str) or person not in schedule_cache.get_people():
         return jsonify({"error": "No such person"}), 404
     now_ms = get_local_now_ms()
     tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
@@ -384,12 +396,12 @@ def adjust_progress() -> Response:
     {"person": str, "undo": <adjustment id>}."""
     data = request.get_json(silent=True) or {}
     person = data.get("person")
-    if not isinstance(person, str) or person not in schedule_cache.get_schedules():
+    if not isinstance(person, str) or person not in schedule_cache.get_people():
         return jsonify({"error": "No such person"}), 404
     now_ms = get_local_now_ms()
     tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
     today = get_date_for_tz(now_ms, tz)
-    threshold = reward_threshold(schedule_cache.get_schedules()[person])
+    threshold = reward_threshold(schedule_cache.get_people()[person])
 
     if "undo" in data:
         undo = data["undo"]
@@ -414,6 +426,38 @@ def adjust_progress() -> Response:
     logger.info("Shard %s for %s%s.", "added" if delta > 0 else "removed",
                 person, f" ({note})" if note else "")
     return jsonify({"success": True, **history.progress(person, today, threshold)})
+
+@app.route("/api/backup")
+def download_backup() -> Response:
+    """The schedule, reward history and mute settings as one .zip."""
+    try:
+        data = backup.create_backup()
+    except Exception:
+        logger.exception("Backup failed")
+        return jsonify({"error": "Backup failed"}), 500
+    name = f"focusflow-backup-{datetime.now(LOCAL_TZ).strftime('%Y%m%d-%H%M')}.zip"
+    logger.info("Backup downloaded (%d bytes).", len(data))
+    return Response(data, mimetype="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "Cache-Control": "no-store",
+    })
+
+@app.route("/api/restore", methods=["POST"])
+def restore_from_backup() -> Response:
+    """Replace the data with an uploaded backup (.zip as the request body).
+    The current data is first saved as data/pre-restore-<time>.zip."""
+    data = request.get_data(cache=False)
+    if not data:
+        return jsonify({"error": "No backup file sent"}), 400
+    try:
+        with _schedule_write_lock:
+            result = backup.restore_backup(data)
+    except backup.RestoreError as exc:
+        return jsonify({"error": str(exc), "details": exc.details}), 400
+    except Exception:
+        logger.exception("Restore failed")
+        return jsonify({"error": "Restore failed"}), 500
+    return jsonify({"success": True, **result})
 
 @app.route("/api/mute", methods=["POST"])
 def mute_person() -> Response:
@@ -464,4 +508,25 @@ if __name__ == "__main__":
         )
 
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
-    app.run(host="0.0.0.0", port=8080, debug=debug_mode)
+
+    have_cert, have_key = os.path.exists(TLS_CERT_FILE), os.path.exists(TLS_KEY_FILE)
+    if have_cert != have_key:
+        logger.critical("Found only one of %s and %s. Add both for HTTPS, or remove "
+                        "the other for plain HTTP.", TLS_CERT_FILE, TLS_KEY_FILE)
+        raise SystemExit(1)
+    if have_cert:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        try:
+            tls.load_cert_chain(TLS_CERT_FILE, TLS_KEY_FILE)
+        except (OSError, ssl.SSLError) as exc:
+            logger.critical("Can't use the certificate %s with key %s (%s). The key "
+                            "must be readable by uid %d and match the certificate.",
+                            TLS_CERT_FILE, TLS_KEY_FILE, exc, os.getuid())
+            raise SystemExit(1)
+        logger.info("Serving HTTPS on port %d with %s.", HTTPS_PORT, TLS_CERT_FILE)
+        app.run(host="0.0.0.0", port=HTTPS_PORT, debug=debug_mode, ssl_context=tls)
+    else:
+        logger.info("No certificate in %s: serving plain HTTP on port %d.",
+                    os.path.dirname(TLS_CERT_FILE) or ".", HTTP_PORT)
+        app.run(host="0.0.0.0", port=HTTP_PORT, debug=debug_mode)

@@ -18,7 +18,8 @@ services:
     depends_on:
       - redis
     ports:
-      - "8080:8080"
+      - "8080:8080"   # plain HTTP, when there's no certificate in ./certs
+      - "8443:8443"   # HTTPS, when ./certs has server.crt and server.key
     environment:
       - FLASK_DEBUG=0
       - REDIS_HOST=redis
@@ -31,6 +32,8 @@ services:
       # not the file, so saves can replace it atomically.
       - ./data:/app/data
       - ./static:/app/static:ro
+      # HTTPS: server.crt and server.key from your CA (see README, HTTPS).
+      - ./certs:/app/certs:ro
 
 volumes:
   redis-data:

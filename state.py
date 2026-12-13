@@ -15,6 +15,7 @@ from config import (
     COMPLETE_EXPIRY_SECONDS,
     DONE_SET_EXPIRY_SECONDS,
     DEFAULT_SCHEDULE_FILE,
+    EVERYONE,
     logger,
     resolve_schedule_tz,
 )
@@ -28,6 +29,28 @@ redis_client: redis.Redis = redis.Redis(
 )
 
 # --- SCHEDULE CACHE ------------------------------------------------------
+
+def is_everyone(name: Any) -> bool:
+    """True for the virtual "Everyone" assignee (any capitalisation)."""
+    return isinstance(name, str) and name.strip().casefold() == EVERYONE.casefold()
+
+def expand_everyone(schedules: dict[str, Any]) -> dict[str, Any]:
+    """Real assignees only, with Everyone's tasks added to each. A person's
+    own task of the same name wins (saving such a schedule is refused, but a
+    hand-edited file might have one). Added tasks carry "everyone": True."""
+    shared = [
+        t for name, cfg in schedules.items() if is_everyone(name) and isinstance(cfg, dict)
+        for t in cfg.get("tasks", []) if isinstance(t, dict)
+    ]
+    people: dict[str, Any] = {}
+    for name, cfg in schedules.items():
+        if is_everyone(name) or not isinstance(cfg, dict):
+            continue
+        own = [t for t in cfg.get("tasks", []) if isinstance(t, dict)]
+        names = {t.get("task") for t in own}
+        people[name] = {**cfg, "tasks": own + [
+            {**t, "everyone": True} for t in shared if t.get("task") not in names]}
+    return people
 
 class ScheduleCache:
     """In-memory cache of the schedule file with mtime-based invalidation."""
@@ -63,8 +86,13 @@ class ScheduleCache:
             self._top_level = {}
 
     def get_schedules(self) -> dict[str, Any]:
+        """The schedule as saved, including "Everyone"."""
         self._refresh_if_stale()
         return self._data
+
+    def get_people(self) -> dict[str, Any]:
+        """The real assignees, each with Everyone's tasks added."""
+        return expand_everyone(self.get_schedules())
 
     def get_timezone_name(self) -> str | None:
         self._refresh_if_stale()
@@ -163,6 +191,7 @@ def compute_person_state(
             "duration_min": task_def["duration_min"],
             "color": color,
             "beeps": beeps,
+            "everyone": bool(task_def.get("everyone")),
         }
 
         if start_ms <= now_ms < end_ms:

@@ -3,8 +3,9 @@
 **Version 0.10.0** (see [CHANGELOG.md](CHANGELOG.md))
 
 > **Security:** FocusFlow is not yet production-ready. The API needs a key,
-> but there's only one shared key, it travels over plain HTTP, and the server
-> is Flask's development server. Run it only on a trusted home network. The
+> but there's only one shared key, it travels over plain HTTP unless you set
+> up [HTTPS](#https-with-your-own-ca), and the server is Flask's development
+> server. Run it only on a trusted home network. The
 > remaining issues will be fixed before the 1.0.0 release; see the
 > [known issues](CHANGELOG.md#known-issues-to-be-fixed-before-the-first-production-release-100).
 
@@ -39,6 +40,7 @@ focusflow/
 ├── config.py               # Environment variables, constants, regex, logging, timezone
 ├── validation.py           # Schedule and input validation
 ├── history.py              # Progress history (SQLite) and reward stars
+├── backup.py               # Backup and restore (.zip)
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -104,6 +106,8 @@ debug mode.
 | `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
 | `HISTORY_FILE` | next to the schedule (Docker: `/app/data/history.db`) | Progress history database |
 | `REWARD_DAY_THRESHOLD` | `0.8` | Share of a day's tasks that must be completed to earn a star point |
+| `TLS_CERT_FILE` / `TLS_KEY_FILE` | `certs/server.crt` / `certs/server.key` | Certificate and key from your CA; when both exist the server uses HTTPS (see [HTTPS](#https-with-your-own-ca)) |
+| `HTTP_PORT` / `HTTPS_PORT` | `8080` / `8443` | Port for plain HTTP, or for HTTPS when there's a certificate |
 
 ### 4. Kiosk display (tablet)
 
@@ -222,6 +226,29 @@ on another phone in the meantime, the save is refused and the table reloads.
 > **Note**: `POST /api/schedule` checks every field and rejects an invalid
 > schedule with a 400 response and a list of errors.
 
+### Everyone
+
+**Everyone** is a virtual assignee for tasks the whole family does, such as
+dinner or tidying up. A task given to Everyone becomes a task for every other
+assignee: each child gets their own copy in their column on the tablet, with
+their own sound and announcement, and a parent confirms each child's copy
+separately (on the admin page they're labelled "(Everyone)"). Each copy
+counts toward that child's reward star.
+
+```json
+"Everyone": {
+  "color": "#1976d2",
+  "tasks": [{ "task": "DINNER", "start": "18:00", "duration_min": 30 }]
+}
+```
+
+Everyone has no column, star or report card of its own. On the weekly
+schedule page it's always offered as **Everyone (all assignees)**, and its
+only setting is a colour, used for its tasks in the week table. The name is
+matched in any capitalisation, and a schedule can have only one. A child's
+own task can't have the same name as an Everyone task (the save is refused),
+because the two would share the same flag for the day.
+
 ## State Machine
 
 ### Task States
@@ -296,6 +323,8 @@ row, a reconnecting overlay appears.
 | /admin/report | GET | Progress & rewards page |
 | /api/progress | GET | Each person's current star, with a daily summary and earlier stars |
 | /api/progress/reward | POST | Gives a reward early: ends the current star, and a new one starts the next day |
+| /api/backup | GET | Downloads a backup (.zip) of the schedule, reward history and mute settings |
+| /api/restore | POST | Restores a backup (the .zip as the request body); keeps a safety copy first |
 | /api/progress/adjust | POST | Adds or removes a shard by hand (`{"person", "delta": 1 or -1, "note"}`), or undoes one (`{"person", "undo": id}`) |
 
 ### Assignee settings
@@ -448,6 +477,30 @@ rebuilds and Redis restarts. Each day's task list is saved as it was that
 day, so changing the schedule later doesn't change past days. Undoing a
 complete or missed on the admin page updates the day too.
 
+## Backup
+
+**Download backup** on the admin page saves one `.zip` file with everything
+worth keeping:
+
+| File in the backup | What it is |
+|---|---|
+| `schedule.json` | The schedule, including people's settings |
+| `history.db` | The reward history: days, completed and missed tasks, shard changes, rewards |
+| `settings.json` | Who is muted |
+| `manifest.json` | When the backup was made, and its format |
+
+The history is copied consistently even while the server is using it.
+Today's task flags aren't included; they only apply to the day they were
+made. In the admin app, the backup is saved to **Downloads/FocusFlow** on the
+phone.
+
+**Restore from backup…** uploads a backup and replaces the schedule, the
+reward history and the mute settings. Before anything is changed, the backup
+is checked (it must be a FocusFlow backup, the schedule must pass validation
+and the history must be readable), and the current data is saved on the Pi
+as `data/pre-restore-<date>-<time>.zip`; the last five are kept. If a restore
+was a mistake, restore that file. Uploads are limited to 20 MB.
+
 ## Audio Cues
 
 When a task starts, the display plays the person's `sound`, or their number
@@ -538,16 +591,22 @@ services:
     depends_on:
       - redis
     ports:
-      - "8080:8080"
+      - "8080:8080"   # plain HTTP, when there's no certificate in ./certs
+      - "8443:8443"   # HTTPS, when ./certs has server.crt and server.key
     environment:
       - FLASK_DEBUG=0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # API key for the pages and any other client. Set FOCUSFLOW_API_KEY in
+      # .env; until then the dummy key is used (and the server warns).
+      - FOCUSFLOW_API_KEY=${FOCUSFLOW_API_KEY:-focusflow-dummy-key}
     volumes:
       # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
       # not the file, so saves can replace it atomically.
       - ./data:/app/data
       - ./static:/app/static:ro
+      # HTTPS: server.crt and server.key from your CA (see README, HTTPS).
+      - ./certs:/app/certs:ro
 
 volumes:
   redis-data:
@@ -612,6 +671,58 @@ docker compose up -d
   app so it loads the new page scripts, and install kiosk app 1.1 for spoken
   announcements.
 
+### HTTPS with your own CA
+
+FocusFlow can serve HTTPS with a certificate from your own certificate
+authority (CA), so the API key and data aren't sent in plain text.
+
+**1. A certificate for the Pi.** Have your CA issue a server certificate
+whose Subject Alternative Names include the address the devices use,
+**`IP:172.30.1.1`** (add a `DNS:` name too if you use one), with extended key
+usage `serverAuth`. Put it on the Pi next to `docker-compose.yml`:
+
+```bash
+mkdir -p certs
+cp server.crt server.key certs/
+chmod 600 certs/server.key
+```
+
+`server.crt` should hold the certificate followed by any intermediate CA
+certificates, so clients get the whole chain. The key must be readable by
+the server's user (`FOCUSFLOW_UID`, your Pi user by default). Create the
+`certs` folder yourself before the first `docker compose up`, or Docker
+creates it owned by root.
+
+**2. Restart.** With both files present the server serves HTTPS on port
+**8443** and no longer answers plain HTTP on 8080; without them it stays on
+HTTP. If only one of the two is there, or the key doesn't match, it stops
+with a message saying so.
+
+```bash
+docker compose up -d
+docker compose logs focusflow | grep Serving
+```
+
+**3. The Android apps.** Build both apps with your CA certificate (the
+public certificate only, never its key). If your CA issues certificates from
+an intermediate, put the root and the intermediate in one file:
+
+```bash
+CA_CERT=/path/to/ca.crt ./android/build.sh
+```
+
+The certificate is copied to `android/ca/ca.crt`, which isn't committed, and
+used for later builds. With it, both apps connect to
+`https://172.30.1.1:8443`, trust your CA (as well as the usual public ones),
+and refuse plain HTTP. Reinstall both apps.
+
+**4. Browsers.** For the admin pages in a phone or computer browser, install
+your CA certificate on that device as a trusted CA, then open
+`https://172.30.1.1:8443/admin`.
+
+The API key is stored per address, so each device asks for it once more
+after the switch to HTTPS.
+
 ### Systemd Service (Bare Metal)
 
 To run the server directly on the board, with only Redis in Docker:
@@ -653,9 +764,10 @@ on boot, and app pinning.
 - Task flags, done sets and mute settings are stored in Redis. After a Redis
   restart, only what was in Redis's last periodic snapshot (on the
   `redis-data` volume) comes back.
-- There is one API key, shared by every device, and it is sent over plain
-  HTTP, so anyone on the network who can watch traffic can read it. Use it
-  only on a trusted home network.
+- There is one API key, shared by every device. Without HTTPS it's sent in
+  plain text, so anyone on the network who can watch traffic can read it.
+  Set up [HTTPS](#https-with-your-own-ca), and use FocusFlow only on a
+  trusted home network.
 - There's no midnight rollover job. Old done sets expire after 24 hours.
 - The admin page needs network access to the server.
 - The pages poll for updates; there are no WebSockets.

@@ -36,6 +36,11 @@
   .nav a { color: var(--primary); font-weight: 600; text-decoration: none; }
   .mute-toggle { margin-top: 1rem; font-size: 0.9rem; color: #555; }
   .mute-toggle input { width: auto; margin-right: 0.25rem; }
+  .backup-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .backup-row .btn { flex: 1; min-width: 10rem; }
+  .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+  .backup-msg { font-size: 0.9rem; margin-top: 0.5rem; min-height: 1.2em; color: #2e7d32; overflow-wrap: anywhere; }
+  .backup-msg.error { color: #c62828; }
 </style>
 </head>
 <body>
@@ -69,6 +74,18 @@
   <div class="section">
     <div class="section-title">Sound Muting</div>
     <div id="mute-controls"></div>
+  </div>
+  <div class="section">
+    <div class="section-title">Backup</div>
+    <p style="font-size:0.9rem;color:#555;margin:0 0 0.75rem;">One file with the schedule, the reward
+      history and mute settings. Restoring replaces all three; the current data is kept as a copy on
+      the Pi first.</p>
+    <div class="backup-row">
+      <button type="button" class="btn btn-success" id="backup-btn">Download backup</button>
+      <button type="button" class="btn btn-outline" id="restore-btn">Restore from backup&hellip;</button>
+      <input type="file" id="restore-file" accept=".zip,application/zip" hidden>
+    </div>
+    <div class="backup-msg" id="backup-msg" role="status"></div>
   </div>
 </div>
 <script src="/js/auth.js"></script>
@@ -110,6 +127,7 @@
           start: p.attention_task.start,
           duration: p.attention_task.duration_min,
           status: p.attention_state,
+          everyone: !!p.attention_task.everyone,
           start_ms: p.attention_task.start_ms,
           end_ms: p.attention_task.end_ms
         });
@@ -121,6 +139,7 @@
           start: p.active_task.start,
           duration: p.active_task.duration_min,
           status: 'active',
+          everyone: !!p.active_task.everyone,
           start_ms: p.active_task.start_ms,
           end_ms: p.active_task.end_ms
         });
@@ -155,7 +174,8 @@
       info.className = 'task-info';
       const name = document.createElement('div');
       name.className = 'task-name';
-      name.textContent = `${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}`;
+      name.textContent = `${t.person.replace(/_/g, ' ').toUpperCase()} — ${t.task}` +
+        (t.everyone ? ' (Everyone)' : '');
       const meta = document.createElement('div');
       meta.className = 'task-meta';
       meta.textContent = `${t.start} (${t.duration}m) `;
@@ -297,6 +317,85 @@
 
   document.getElementById('tz-select').addEventListener('change', e => saveTimezone(e.target.value));
   document.getElementById('tz-custom').addEventListener('change', e => saveTimezone(e.target.value.trim() || null));
+
+  // --- BACKUP AND RESTORE ---
+  const elBackupMsg = document.getElementById('backup-msg');
+  const elRestoreFile = document.getElementById('restore-file');
+  function backupMsg(text, isError) {
+    elBackupMsg.textContent = text;
+    elBackupMsg.className = isError ? 'backup-msg error' : 'backup-msg';
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  document.getElementById('backup-btn').addEventListener('click', async () => {
+    backupMsg('Preparing backup\u2026', false);
+    try {
+      const res = await FocusFlowAuth.fetch('/api/backup');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+      const name = m ? m[1] : 'focusflow-backup.zip';
+      const app = window.FocusFlowApp;
+      if (app && typeof app.saveFile === 'function') {
+        // In the admin app a WebView can't download by itself: hand it over.
+        backupMsg(app.saveFile(name, 'application/zip', await blobToBase64(blob)), false);
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        backupMsg(`Downloaded ${name}.`, false);
+      }
+    } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
+      backupMsg('Backup failed: ' + (err.message || 'server unreachable'), true);
+    }
+  });
+
+  document.getElementById('restore-btn').addEventListener('click', () => {
+    elRestoreFile.value = '';
+    elRestoreFile.click();
+  });
+
+  elRestoreFile.addEventListener('change', async () => {
+    const file = elRestoreFile.files && elRestoreFile.files[0];
+    if (!file) return;
+    if (!confirm(`Restore ${file.name}? This replaces the schedule, the reward history and the ` +
+                 'mute settings. The current data is kept as a copy on the Pi first.')) return;
+    backupMsg('Restoring\u2026', false);
+    try {
+      const res = await FocusFlowAuth.fetch('/api/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip' },
+        body: file,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 413) throw new Error('the file is too large');
+      if (!res.ok) {
+        throw new Error((body.error || `HTTP ${res.status}`) +
+          (body.details && body.details.length ? ' ' + body.details.join('; ') : ''));
+      }
+      const made = body.created ? new Date(body.created).toLocaleString() : 'an unknown date';
+      backupMsg(`Restored the backup from ${made} (${body.people} people). ` +
+                `The previous data was saved on the Pi as ${body.safety_copy}.`, false);
+      loadState();
+      loadTimezone();
+    } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
+      backupMsg('Restore failed: ' + (err.message || 'server unreachable'), true);
+    }
+  });
 
   // Initial load
   loadTimezone();  

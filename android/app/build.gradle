@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-def kioskUrl = project.findProperty('kioskUrl') ?: 'http://172.30.1.1:8080'
+apply from: rootProject.file('netsec.gradle')
 
 android {
     namespace 'com.focusflow.kiosk'
@@ -15,7 +15,7 @@ android {
         versionCode 2
         versionName '1.1'
 
-        buildConfigField 'String', 'KIOSK_URL', "\"${kioskUrl}\""
+        buildConfigField 'String', 'KIOSK_URL', "\"${focusflowServerUrl}\""
     }
 
     buildFeatures {

@@ -3,22 +3,29 @@ package com.focusflow.admin;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -27,6 +34,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 /**
  * The FocusFlow admin page in an app, for a parent's phone.
@@ -42,6 +53,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "FocusFlowAdmin";
     private static final long RETRY_DELAY_MS = 10_000;
     private static final int REQ_NOTIFICATIONS = 1;
+    private static final int REQ_FILE = 2;
 
     private static final String OFFLINE_HTML =
             "<html><body style='margin:0;font-family:sans-serif;display:flex;"
@@ -52,6 +64,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView webView;
+    /** Waiting for the file picker (Restore from backup). */
+    private ValueCallback<Uri[]> fileCallback;
     private Uri server;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -104,6 +118,23 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AppBridge(), "FocusFlowApp");
         webView.setWebViewClient(new AdminClient());
         webView.setWebChromeClient(new WebChromeClient() {
+            // <input type="file"> (Restore from backup) needs the app to
+            // open the system file picker.
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE);
+                } catch (Exception e) {
+                    Log.w(TAG, "No file picker: " + e);
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
                 Log.d(TAG, "console: " + m.message()
@@ -117,6 +148,41 @@ public class MainActivity extends Activity {
 
     /** Called by the page (static/js/auth.js) with the key it uses. */
     private class AppBridge {
+        /**
+         * Save a file the page made (the backup) to Downloads/FocusFlow.
+         * Returns a message for the page to show.
+         */
+        @JavascriptInterface
+        public String saveFile(String name, String mime, String base64) {
+            String safe = name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (safe.isEmpty()) safe = "focusflow-backup.zip";
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime == null ? "application/octet-stream" : mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FocusFlow");
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new java.io.IOException("Downloads unavailable");
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        out.write(data);
+                    }
+                    return "Saved " + safe + " in Downloads/FocusFlow.";
+                }
+                // Android 8-9: the app's own Downloads folder needs no permission.
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                File f = new File(dir, safe);
+                try (OutputStream out = new FileOutputStream(f)) {
+                    out.write(data);
+                }
+                return "Saved " + safe + " in " + f.getParent() + ".";
+            } catch (Exception e) {
+                Log.w(TAG, "Saving " + safe + " failed: " + e);
+                return "Couldn't save the backup on this phone: " + e.getMessage();
+            }
+        }
+
         @JavascriptInterface
         public void setApiKey(String key) {
             String k = key == null ? "" : key.trim();
@@ -167,6 +233,18 @@ public class MainActivity extends Activity {
                 showOfflineAndRetry("HTTP " + resp.getStatusCode());
             }
         }
+
+        // HTTPS with the FocusFlow CA: see CaTrust.
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            if (CaTrust.acceptable(MainActivity.this, error, server)) {
+                handler.proceed();
+            } else {
+                Log.w(TAG, "Certificate refused: " + error);
+                handler.cancel();
+                showOfflineAndRetry("certificate not trusted");
+            }
+        }
     }
 
     // --- Permissions -----------------------------------------------------------
@@ -179,6 +257,16 @@ public class MainActivity extends Activity {
                     REQ_NOTIFICATIONS);
         } else {
             askBatteryExemptionOnce();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE && fileCallback != null) {
+            fileCallback.onReceiveValue(
+                    WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCallback = null;
         }
     }
 

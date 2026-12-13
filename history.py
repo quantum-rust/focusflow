@@ -13,7 +13,9 @@ starts automatically the following day.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
 import threading
 import time
 from datetime import date, timedelta
@@ -79,6 +81,50 @@ def _db() -> sqlite3.Connection:
 
 def _changed() -> None:
     _progress_cache.clear()
+
+
+def snapshot_bytes() -> bytes:
+    """A consistent copy of the whole database, safe while it's in use."""
+    with _lock:
+        db = _db()
+        fd, tmp = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        try:
+            dst = sqlite3.connect(tmp)
+            db.backup(dst)
+            dst.close()
+            with open(tmp, "rb") as fh:
+                return fh.read()
+        finally:
+            os.remove(tmp)
+
+
+def check_database(path: str) -> None:
+    """Raise ValueError unless `path` is a usable FocusFlow history database.
+    Missing tables are added (older backups)."""
+    try:
+        con = sqlite3.connect(path)
+        try:
+            if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("the reward history in the backup is damaged")
+            con.executescript(_SCHEMA)
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"the reward history in the backup isn't readable ({exc})") from None
+
+
+def replace_database(path: str) -> None:
+    """Swap in a restored database (already checked with check_database)."""
+    global _conn
+    with _lock:
+        if _conn is not None:
+            _conn.close()
+            _conn = None
+        os.replace(path, HISTORY_FILE)
+        _snapshots.clear()
+        _changed()
 
 
 def record_scheduled(day: str, person: str, tasks: list[str]) -> None:

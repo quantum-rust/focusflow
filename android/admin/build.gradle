@@ -2,9 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-// The FocusFlow server, shared with the kiosk app (gradle.properties kioskUrl,
-// or KIOSK_URL=... ./build.sh).
-def serverUrl = project.findProperty('kioskUrl') ?: 'http://172.30.1.1:8080'
+// The FocusFlow server and trusted CA, shared with the kiosk app.
+apply from: rootProject.file('netsec.gradle')
 
 android {
     namespace 'com.focusflow.admin'
@@ -17,7 +16,7 @@ android {
         versionCode 1
         versionName '1.0'
 
-        buildConfigField 'String', 'SERVER_URL', "\"${serverUrl}\""
+        buildConfigField 'String', 'SERVER_URL', "\"${focusflowServerUrl}\""
     }
 
     buildFeatures {

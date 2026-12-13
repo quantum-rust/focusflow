@@ -71,6 +71,35 @@ def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list
     return errors
 
 
+# Settings that only make sense for a real person, not for "Everyone".
+_PERSON_ONLY = ("color_deficiency", "sight", "reward_percent")
+
+
+def _check_everyone(schedules: dict[str, Any]) -> list[str]:
+    """Rules for the virtual "Everyone" assignee."""
+    from state import is_everyone   # state imports config only; no cycle
+    errors: list[str] = []
+    keys = [n for n in schedules if is_everyone(n)]
+    if len(keys) > 1:
+        errors.append(f"Only one Everyone assignee is allowed (found {', '.join(keys)}).")
+    if not keys or not isinstance(schedules.get(keys[0]), dict):
+        return errors
+    cfg = schedules[keys[0]]
+    for k in _PERSON_ONLY:
+        if k in cfg:
+            errors.append(f"{k} can't be set for {keys[0]}; set it for each assignee.")
+    shared = {t.get("task") for t in cfg.get("tasks", []) if isinstance(t, dict)}
+    for name, other in schedules.items():
+        if is_everyone(name) or not isinstance(other, dict):
+            continue
+        for t in other.get("tasks", []):
+            if isinstance(t, dict) and t.get("task") in shared:
+                errors.append(
+                    f"Task {t.get('task')!r} is both an {keys[0]} task and one of "
+                    f"'{name}'s own tasks; rename one of them.")
+    return errors
+
+
 def validate_schedule(data: Any) -> list[str]:
     """Validate a schedule payload before writing to disk."""
     errors: list[str] = []
@@ -171,6 +200,7 @@ def validate_schedule(data: Any) -> list[str]:
                         f"day abbreviations in 'days'."
                     )
 
+    errors.extend(_check_everyone(schedules))
     return errors
 
 # Unicode categories allowed in names: letters, marks (accents, emoji
