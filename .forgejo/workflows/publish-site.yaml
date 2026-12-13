@@ -4,6 +4,10 @@
 # workflow"). It uses the job's automatic token, which git-pages accepts for
 # this repository's own site, so no secret is needed. Actions must be turned
 # on for the repository (Settings > Units > Actions).
+#
+# The Actions tab lists workflows (and offers "Run workflow") only from the
+# repository's default branch. While that's main and this file is only on
+# devel, publish by pushing a change to site/ on devel.
 name: Publish website
 
 on:
