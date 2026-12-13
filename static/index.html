@@ -29,7 +29,13 @@
   /* Low vision / no sight: the column is a tap target that repeats its tasks aloud. */
   .person-col.speaks { cursor: pointer; }
   .person-col.speaks:active { filter: brightness(1.2); }
-  .person-heading { font-size: 1.5vw; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: #fff; text-align: center; margin-bottom: 1vh; padding: 0.5vh; background: rgba(0, 0, 0, 0.2); border-radius: 0.5vw 0.5vw 0 0; opacity: 0.9; }
+  .person-heading { font-size: 1.5vw; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: #fff; text-align: center; margin-bottom: 1vh; padding: 0.5vh; background: rgba(0, 0, 0, 0.2); border-radius: 0.5vw 0.5vw 0 0; opacity: 0.9; display: flex; align-items: center; justify-content: center; gap: 0.6vw; }
+  /* Reward stars: one gold point per good day since the last reward. */
+  #idle-stars { display: flex; flex-wrap: wrap; justify-content: center; gap: 5vw; margin-top: 3vh; }
+  .idle-star { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; font-size: 1.6vw; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.9; }
+  .idle-star small { font-size: 1.3vw; font-weight: 600; opacity: 0.7; letter-spacing: 0; }
+  .ff-star-ready { filter: drop-shadow(0 0 0.6vw rgba(255, 215, 0, 0.9)); animation: star-glow 2s ease-in-out infinite; }
+  @keyframes star-glow { 50% { filter: drop-shadow(0 0 1.4vw rgba(255, 215, 0, 1)); } }
   .task-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5vh; border-radius: 1vw; transition: all 0.3s ease; position: relative; overflow: hidden; margin-top: 0; }
   .task-card.active { flex: 3; color: #fff; box-shadow: 0 0.5vw 1vw rgba(0, 0, 0, 0.3); }
   .task-card.complete { flex: 3; background-color: #FFD700; color: #1a1a1a; box-shadow: 0 0.5vw 1vw rgba(0, 0, 0, 0.3); }
@@ -59,10 +65,11 @@
 <div id="reconnect-overlay">Reconnecting...</div>
 <div id="header"><div id="header-clock">--:--</div><div id="header-date">--/--/----</div><div id="header-day">---</div></div>
 <div id="main-content">
-  <div id="idle-view"><div id="idle-big-clock"></div><div id="idle-big-date"></div><div id="idle-divider"></div><div id="idle-schedule"></div></div>
+  <div id="idle-view"><div id="idle-big-clock"></div><div id="idle-big-date"></div><div id="idle-divider"></div><div id="idle-schedule"></div><div id="idle-stars"></div></div>
   <div id="tasks-container"></div>
 </div>
 <script src="/js/auth.js"></script>
+<script src="/js/star.js"></script>
 <script src="/js/kiosk.js"></script>
 </body>
 </html>

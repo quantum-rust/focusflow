@@ -230,6 +230,11 @@
   /** Everything about a person's tasks right now, for tap-to-repeat. */
   function statusText(p) {
     const parts = [`${sayName(p)}.`];
+    if (p.stars) {
+      parts.push(p.stars.reward_ready
+        ? 'Your star is complete. Well done! Ask for your reward.'
+        : `Your star has ${p.stars.points} of ${p.stars.target} points.`);
+    }
     const at = p.attention_task;
     if (at) {
       if (p.attention_state === 'overtime') parts.push(`Time's up for ${sayTask(at)}. Waiting for a parent.`);
@@ -359,6 +364,25 @@
 
   // --- RENDER: IDLE VIEW ---------------------------------------------------
 
+  /** The person's reward star: one gold point per good day since their last reward. */
+  function starFor(p, size) {
+    return FocusFlowStar.svg(Math.min(p.stars.points, p.stars.target), {
+      size, stroke: '#263238', ready: p.stars.reward_ready,
+      label: `${p.person.replace(/_/g, ' ')}: ${p.stars.points} of ${p.stars.target} star points`,
+    });
+  }
+
+  function renderIdleStars(data) {
+    const elStars = document.getElementById('idle-stars');
+    elStars.replaceChildren(...data.filter(p => p.stars).map(p => {
+      const item = el('div', { className: 'idle-star' });
+      item.append(starFor(p, '10vw'), el('div', { text: p.person.replace(/_/g, ' ') }),
+        el('small', { text: p.stars.reward_ready ? 'Reward earned!'
+          : `${p.stars.points} of ${p.stars.target}` }));
+      return item;
+    }));
+  }
+
   function renderIdle(data) {
     elHeader.style.display = 'none';
     elHeader.classList.remove('clock-visible');
@@ -371,6 +395,7 @@
     elIdleBigDate.textContent = t.toLocaleDateString('en-US', {
       weekday: 'long', month: 'long', day: 'numeric',
     });
+    renderIdleStars(data);
 
     // Flatten and sort upcoming tasks across all persons.
     let upcoming = [];
@@ -504,10 +529,12 @@
       const col = el('div', { className: 'person-col' });
 
       // Column heading.
-      col.appendChild(el('div', {
+      const heading = el('div', {
         className: 'person-heading',
         text: p.person.replace(/_/g, ' ').toUpperCase() + (speaks(p) ? ' \uD83D\uDD0A' : ''),
-      }));
+      });
+      if (p.stars) heading.appendChild(starFor(p, '3.4vw'));
+      col.appendChild(heading);
 
       // Low vision / no sight: tap anywhere in the column to hear it again.
       if (speaks(p)) {

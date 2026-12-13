@@ -18,6 +18,16 @@ DEFAULT_SCHEDULE_FILE: str = os.environ.get("SCHEDULE_FILE", "schedule.json")
 COMPLETE_EXPIRY_SECONDS: int = int(os.environ.get("COMPLETE_EXPIRY_SECONDS", "10"))
 DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86400"))
 
+# Progress history (SQLite), next to the schedule unless set.
+HISTORY_FILE: str = os.environ.get(
+    "HISTORY_FILE",
+    os.path.join(os.path.dirname(DEFAULT_SCHEDULE_FILE) or ".", "history.db"),
+)
+# A day earns a star point when at least this share of its tasks is completed
+# (late completions count). The star has seven points: one per day.
+REWARD_DAY_THRESHOLD: float = float(os.environ.get("REWARD_DAY_THRESHOLD", "0.8"))
+REWARD_POINTS: int = 7
+
 # API key: every /api/ request must send "Authorization: Bearer <key>".
 # The dummy key is a placeholder until real tokens are added; the server
 # warns at startup while it's in use.

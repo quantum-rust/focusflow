@@ -28,7 +28,7 @@ def _valid_tz(val) -> bool:
 
 # Per-person display settings that POST /api/assignee may change on their
 # own, without the rest of the schedule being checked.
-PERSON_SETTINGS = ("color", "color_deficiency", "sight")
+PERSON_SETTINGS = ("color", "color_deficiency", "sight", "reward_percent")
 
 
 def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list[str]:
@@ -51,6 +51,15 @@ def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list
         errors.append(
             f"Invalid color_deficiency for '{person_name}': {color_deficiency!r} "
             f"(use one of {', '.join(COLOR_DEFICIENCY_TYPES)}, or leave it out)"
+        )
+
+    reward_percent = settings.get("reward_percent")
+    if reward_percent is not None and (
+            not isinstance(reward_percent, int) or isinstance(reward_percent, bool)
+            or not 1 <= reward_percent <= 100):
+        errors.append(
+            f"Invalid reward_percent for '{person_name}': {reward_percent!r} "
+            f"(a whole number from 1 to 100, or leave it out for the default)"
         )
 
     sight = settings.get("sight")

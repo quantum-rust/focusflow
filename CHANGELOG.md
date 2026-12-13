@@ -9,6 +9,22 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+- **Progress and rewards.** Each person has a seven-pointed star; every day
+  they complete at least 80% of their tasks (`REWARD_DAY_THRESHOLD`; late
+  completions count) turns one shard gold. Seven points complete the star and
+  earn the reward: it stays full for the rest of that day, and a new star
+  starts automatically the next day. A new report page (`/admin/report`) shows
+  each star with a day-by-day summary, earlier stars, and a **Give reward
+  early** button; the tablet shows the stars under the idle clock and next to
+  each name, and tap-to-hear reads out the points. History is kept in SQLite at
+  `./data/history.db` (`HISTORY_FILE`) and starts when this version is
+  deployed. New endpoints: `GET /api/progress`, `POST /api/progress/reward`;
+  `/api/state` includes each person's `stars`.
+  - The point for a day is awarded automatically when the day's percentage
+    reaches the person's **day target**: 80% by default, or a percentage a
+    parent sets for that person on the report (`reward_percent`).
+  - Parents can **add or remove shards** by hand, with an optional reason;
+    each change is listed with an Undo (`POST /api/progress/adjust`).
 - `POST /api/assignee`: change one person's `color`, `color_deficiency` or
   `sight` without re-sending the schedule.
 - **FocusFlow Admin app** for a parent's phone (`android/admin`, built with

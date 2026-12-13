@@ -84,6 +84,17 @@ def get_day_key_for_tz(now_ms: int, tz) -> str:
     days = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
     return days[dt.weekday()]
 
+def get_date_for_tz(now_ms: int, tz) -> str:
+    """Return the household date (YYYY-MM-DD) for the given timestamp."""
+    return datetime.fromtimestamp(now_ms / 1000, tz=tz).date().isoformat()
+
+def tasks_for_day(person_cfg: dict[str, Any], day_key: str) -> list[dict[str, Any]]:
+    """The person's tasks that run on this weekday."""
+    return [
+        t for t in person_cfg.get("tasks", [])
+        if isinstance(t, dict) and (not t.get("days") or day_key in t["days"])
+    ]
+
 def parse_time_str_to_ms(time_str: str, now_ms: int, tz) -> int:
     """Convert HH:MM string to epoch ms for the current day in the given timezone.
     

@@ -18,6 +18,7 @@ from config import (
     API_KEY,
     COMPLETE_EXPIRY_SECONDS,
     DUMMY_API_KEY,
+    REWARD_DAY_THRESHOLD,
     DONE_SET_EXPIRY_SECONDS,
     DEFAULT_SCHEDULE_FILE,
     LOCAL_TZ,
@@ -26,16 +27,20 @@ from config import (
     logger,
     resolve_schedule_tz,
 )
+import history
 from state import (
     clear_task_flag,
     compute_person_state,
     flag_task_complete,
     flag_task_missed,
+    get_date_for_tz,
     get_day_key_for_tz,
     get_local_now_ms,
+    parse_time_str_to_ms,
     redis_client,
     schedule_cache,
     set_person_muted,
+    tasks_for_day,
     write_schedule_atomic,
 )
 from validation import validate_person_settings, validate_safe_name, validate_schedule
@@ -106,6 +111,10 @@ def index() -> Response:
 @app.route("/admin")
 def admin() -> Response:
     return send_from_directory("static", "admin.html")
+
+@app.route("/admin/report")
+def admin_report() -> Response:
+    return send_from_directory("static", "report.html")
 
 @app.route("/admin/schedule")
 def admin_schedule() -> Response:
@@ -202,6 +211,16 @@ def get_time() -> Response:
         "timezone": str(LOCAL_TZ),
     })
 
+_history_error_logged = -60.0
+
+def reward_threshold(cfg: Any) -> float:
+    """Share of a day's tasks that earns a star point: the person's
+    reward_percent, or REWARD_DAY_THRESHOLD."""
+    pct = cfg.get("reward_percent") if isinstance(cfg, dict) else None
+    if isinstance(pct, int) and not isinstance(pct, bool) and 1 <= pct <= 100:
+        return pct / 100
+    return REWARD_DAY_THRESHOLD
+
 @app.route("/api/state")
 def get_state() -> Response:
     now_ms = get_local_now_ms()
@@ -209,12 +228,32 @@ def get_state() -> Response:
     day_key = get_day_key_for_tz(now_ms, tz)
     schedules = schedule_cache.get_schedules()
 
+    today = get_date_for_tz(now_ms, tz)
+
     result: list[dict[str, Any]] = []
     for person_name, person_cfg in schedules.items():
         try:
             person_state = compute_person_state(
                 person_name, person_cfg, now_ms, day_key, tz,
             )
+            # Keep today's task list for the progress history, and add the
+            # star points for the tablet. A history problem must never stop
+            # the tablet showing tasks.
+            try:
+                history.record_scheduled(today, person_name, [
+                    t.get("task", "") for t in tasks_for_day(person_cfg, day_key)])
+                p = history.progress(person_name, today, reward_threshold(person_cfg))
+                person_state["stars"] = {
+                    "points": p["points"], "target": p["target"],
+                    "reward_ready": p["reward_ready"],
+                }
+            except Exception:
+                # Polled every second: log at most once a minute.
+                global _history_error_logged
+                if time.monotonic() - _history_error_logged >= 60:
+                    _history_error_logged = time.monotonic()
+                    logger.exception("Progress history unavailable (check %s "
+                                     "is writable)", history.HISTORY_FILE)
             result.append(person_state)
         except Exception:
             logger.exception(
@@ -251,6 +290,22 @@ def resolve_task() -> Response:
         else:
             flag_task_missed(person, task, now_ms, day_key)
 
+        # Progress history: completed before its time was up counts as on time.
+        on_time = False
+        cfg = schedule_cache.get_schedules().get(person)
+        if isinstance(cfg, dict):
+            for t in tasks_for_day(cfg, day_key):
+                if t.get("task") == task:
+                    end_ms = (parse_time_str_to_ms(t["start"], now_ms, tz)
+                              + t["duration_min"] * 60_000)
+                    on_time = now_ms <= end_ms
+                    break
+        try:
+            history.record_outcome(get_date_for_tz(now_ms, tz), person, task,
+                                   action, on_time, now_ms)
+        except Exception:
+            logger.exception("Couldn't record '%s' for '%s' in the history", task, person)
+
         logger.info(
             "Task '%s' for '%s' flagged as %s", task, person, action,
         )
@@ -282,6 +337,10 @@ def clear_task() -> Response:
         tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
         day_key = get_day_key_for_tz(now_ms, tz)
         clear_task_flag(person, task, day_key)
+        try:
+            history.clear_outcome(get_date_for_tz(now_ms, tz), person, task)
+        except Exception:
+            logger.exception("Couldn't clear '%s' for '%s' in the history", task, person)
 
         logger.info("Flag cleared for task '%s' on '%s'", task, person)
         return jsonify({
@@ -291,6 +350,70 @@ def clear_task() -> Response:
     except Exception as exc:
         logger.error("Failed to clear task: %s", exc)
         return jsonify({"error": "Failed to clear task"}), 500
+
+@app.route("/api/progress")
+def get_progress() -> Response:
+    """Star points since each person's last reward, with a daily summary."""
+    now_ms = get_local_now_ms()
+    tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+    today = get_date_for_tz(now_ms, tz)
+    schedules = schedule_cache.get_schedules()
+    return jsonify([
+        {"person": name, "color": (cfg or {}).get("color", "#666666"),
+         **history.progress(name, today, reward_threshold(cfg))}
+        for name, cfg in schedules.items()
+    ])
+
+@app.route("/api/progress/reward", methods=["POST"])
+def give_reward() -> Response:
+    """A parent gave the reward: start a new star tomorrow."""
+    data = request.get_json(silent=True) or {}
+    person = data.get("person")
+    if not isinstance(person, str) or person not in schedule_cache.get_schedules():
+        return jsonify({"error": "No such person"}), 404
+    now_ms = get_local_now_ms()
+    tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+    history.record_reward(person, get_date_for_tz(now_ms, tz))
+    logger.info("Reward given to %s.", person)
+    return jsonify({"success": True, "person": person})
+
+@app.route("/api/progress/adjust", methods=["POST"])
+def adjust_progress() -> Response:
+    """A parent adds or removes a shard by hand:
+    {"person": str, "delta": 1 or -1, "note": optional str}, or undoes one:
+    {"person": str, "undo": <adjustment id>}."""
+    data = request.get_json(silent=True) or {}
+    person = data.get("person")
+    if not isinstance(person, str) or person not in schedule_cache.get_schedules():
+        return jsonify({"error": "No such person"}), 404
+    now_ms = get_local_now_ms()
+    tz = resolve_schedule_tz(schedule_cache.get_timezone_name())
+    today = get_date_for_tz(now_ms, tz)
+    threshold = reward_threshold(schedule_cache.get_schedules()[person])
+
+    if "undo" in data:
+        undo = data["undo"]
+        if not isinstance(undo, int) or isinstance(undo, bool) \
+                or not history.undo_adjustment(person, undo):
+            return jsonify({"error": "No such adjustment"}), 404
+        logger.info("Undid shard adjustment %s for %s.", undo, person)
+        return jsonify({"success": True, **history.progress(person, today, threshold)})
+
+    delta = data.get("delta")
+    if delta not in (1, -1) or isinstance(delta, bool):
+        return jsonify({"error": "delta must be 1 or -1"}), 400
+    note = data.get("note", "")
+    if not isinstance(note, str):
+        return jsonify({"error": "note must be text"}), 400
+    # Plain text only, kept short; pages show it with textContent.
+    note = "".join(ch for ch in note if ch.isprintable())[:80].strip()
+    if delta == -1 and history.progress(person, today, threshold)["points"] <= 0:
+        return jsonify({"error": "There are no shards to remove"}), 400
+
+    history.add_adjustment(person, today, delta, note)
+    logger.info("Shard %s for %s%s.", "added" if delta > 0 else "removed",
+                person, f" ({note})" if note else "")
+    return jsonify({"success": True, **history.progress(person, today, threshold)})
 
 @app.route("/api/mute", methods=["POST"])
 def mute_person() -> Response:

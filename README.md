@@ -38,6 +38,7 @@ focusflow/
 ├── app.py                  # Flask app, routes, entry point
 ├── config.py               # Environment variables, constants, regex, logging, timezone
 ├── validation.py           # Schedule and input validation
+├── history.py              # Progress history (SQLite) and reward stars
 ├── state.py                # Schedule cache, time helpers, state computation, Redis ops
 ├── requirements.txt        # Python dependencies
 ├── docker-compose.yml      # Redis + server
@@ -47,9 +48,11 @@ focusflow/
 │   ├── index.html          # Kiosk display (tablet), styles inline
 │   ├── admin.html          # Admin page (phone), styles and script inline
 │   ├── schedule.html       # Weekly schedule; add/edit/delete tasks (phone)
+│   ├── report.html         # Progress & rewards: each person's star (phone)
 │   ├── js/
 │   │   ├── kiosk.js        # Kiosk logic (sound, time sync, rendering)
 │   │   ├── auth.js         # API key: sends it, asks for it when missing
+│   │   ├── star.js         # Draws the seven-pointed reward star
 │   │   └── admin.js        # Not currently loaded (admin.html has its own script)
 │   ├── css/                # kiosk.css, admin.css (not currently loaded by the pages)
 │   └── sounds/             # Media files for activation/completion sounds
@@ -99,6 +102,8 @@ debug mode.
 | `FOCUSFLOW_API_KEY` | `focusflow-dummy-key` | The key every `/api/` request must send (see [API key](#api-key)) |
 | `COMPLETE_EXPIRY_SECONDS` | `10` | How long the gold COMPLETE card is shown |
 | `DONE_SET_EXPIRY_SECONDS` | `86400` | How long the daily done set is kept |
+| `HISTORY_FILE` | next to the schedule (Docker: `/app/data/history.db`) | Progress history database |
+| `REWARD_DAY_THRESHOLD` | `0.8` | Share of a day's tasks that must be completed to earn a star point |
 
 ### 4. Kiosk display (tablet)
 
@@ -205,6 +210,7 @@ on another phone in the meantime, the save is refused and the table reloads.
 | color | string | Hex colour (`#RRGGBB`) for the person's task cards |
 | color_deficiency | string (optional) | `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia` if the person has a colour deficiency. Omit for typical colour vision. |
 | sight | string (optional) | `low` (low vision) or `none` (no sight): turns on spoken announcements. Omit for typical sight. |
+| reward_percent | integer (optional) | Day target for the reward star: the percentage of a day's tasks (1–100) that earns a point. Omit for the default (80). |
 | beeps | integer | Number of beeps played when a task starts, so you can hear whose task it is |
 | sound | string (optional) | Path to a media file (`.mp3`/`.wav`/`.ogg`) under `static/` played when a task starts. If it's missing, the beeps play instead. |
 | complete_sound | string (optional) | Media file played when a task is completed. If it's missing, a rising chime plays instead. |
@@ -286,7 +292,11 @@ row, a reconnecting overlay appears.
 | /api/task/resolve | POST | Marks a task complete or missed |
 | /api/task/clear | POST | Clears a flag (undo complete or clear missed) |
 | /api/mute | POST | Mutes or unmutes a person's sounds |
-| /api/assignee | POST | Changes one person's `color`, `color_deficiency` or `sight` |
+| /api/assignee | POST | Changes one person's `color`, `color_deficiency`, `sight` or `reward_percent` |
+| /admin/report | GET | Progress & rewards page |
+| /api/progress | GET | Each person's current star, with a daily summary and earlier stars |
+| /api/progress/reward | POST | Gives a reward early: ends the current star, and a new one starts the next day |
+| /api/progress/adjust | POST | Adds or removes a shard by hand (`{"person", "delta": 1 or -1, "note"}`), or undoes one (`{"person", "undo": id}`) |
 
 ### Assignee settings
 
@@ -295,10 +305,10 @@ POST /api/assignee
 {"person": "Billy", "sight": "low"}
 ```
 
-Changes one person's display settings, `color`, `color_deficiency` and
-`sight`, and nothing else; the weekly schedule page uses it. Send any of the
-three. `null` removes `color_deficiency` or `sight` (typical vision or
-sight). Only the settings sent are checked, so a task elsewhere in the
+Changes one person's settings, `color`, `color_deficiency`, `sight` and
+`reward_percent`, and nothing else; the weekly schedule page uses it. Send any of them.
+`null` removes `color_deficiency`, `sight` or `reward_percent` (back to the
+default). Only the settings sent are checked, so a task elsewhere in the
 schedule that wouldn't pass a full save can't block the change. An unknown
 person returns `404`; any other field returns `400`.
 
@@ -396,6 +406,47 @@ the tablet within a second.
 
 The schedule is written to a temporary file in the same folder and then
 renamed into place, so a crash can't leave a half-written file.
+
+## Progress and Rewards
+
+Each person has a **seven-pointed star**, one point for each good day. The
+server works out, for each day, what percentage of that day's tasks the
+person completed, and awards the point **automatically** when it reaches
+their **day target**: 80% unless a parent sets another figure for that
+person on the report (`reward_percent` in the schedule; the default can be
+changed with `REWARD_DAY_THRESHOLD`). Late completions count; missed and
+unresolved tasks don't, and a day with nothing scheduled can't earn a point.
+Each good day turns one shard of the star from white to gold. Today counts as
+soon as it reaches the target. Changing someone's day target recounts every
+day of their current star.
+
+When all seven shards are gold, the star is **complete** and the reward is
+earned. It stays full and glowing for the rest of that day, so the child sees
+it and the parent knows to give the reward. **A new star starts
+automatically the next day**; no one needs to press anything. Shards added
+by a parent beyond the seventh carry over to the new star. If you want to
+give a reward before the star is full, **Give reward early** on the report
+ends the star, and a new one starts the next day.
+
+- **Report** (`/admin/report`, linked from the admin and schedule pages and
+  available in the admin app): each person's star, points, when it started,
+  the number of stars earned and a list of earlier stars, and a day-by-day
+  table of tasks done, the percentage, late and missed tasks, and which days
+  earned a point.
+- **Parents can step in.** **＋ Add shard** and **− Remove shard** change a
+  star by hand, with an optional reason, for example a day the tablet was
+  off. Each change is listed with an **Undo**, and counts on the day it was
+  made. The **Day target** drop-down sets the percentage for that
+  person.
+- **Tablet**: the stars appear under the idle clock and next to each name
+  above their tasks. For people with spoken announcements, tapping their
+  column also says how many points their star has.
+
+History starts when this version is deployed; earlier days weren't recorded.
+It's kept in `./data/history.db` next to the schedule, so it survives
+rebuilds and Redis restarts. Each day's task list is saved as it was that
+day, so changing the schedule later doesn't change past days. Undoing a
+complete or missed on the admin page updates the day too.
 
 ## Audio Cues
 
