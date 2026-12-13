@@ -96,7 +96,7 @@
     input.type = 'password';
     input.autocomplete = 'off';
     input.required = true;
-    input.placeholder = 'API key';
+    input.placeholder = 'API key or set-up link';
     input.setAttribute('aria-label', 'API key');
     input.style.cssText = 'padding:0.6rem;font-size:1rem;border:1px solid #ccc;' +
       'border-radius:4px;width:100%;box-sizing:border-box;';
@@ -110,7 +110,11 @@
     box.append(title, msg, input, save);
     box.addEventListener('submit', e => {
       e.preventDefault();
-      setKey(input.value.trim());
+      // A whole set-up link pasted (focusflow://...?token=... or ...#key=...):
+      // keep just the key.
+      const typed = input.value.trim();
+      const inLink = /fft_[0-9a-f]{8}_[A-Za-z0-9_-]{40,}/.exec(typed);
+      setKey(inLink ? inLink[0] : typed);
       location.reload();
     });
     // Keep taps here from reaching the page (fullscreen, tap-to-hear).

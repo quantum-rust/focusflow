@@ -129,16 +129,37 @@ public class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        confirmSetup(token, false);
+    }
+
+    /** Codes some camera apps only copy: look on the clipboard when the app comes to the front. */
+    private final long[] clipSeen = {0};
+
+    private void checkClipboard() {
+        String link = SetupLink.recentCopiedLink(this, clipSeen);
+        if (link == null) return;
+        String token = SetupLink.tokenFromUri(android.net.Uri.parse(link), "kiosk");
+        if (token == null) {
+            Toast.makeText(this, "The copied set-up code is for the other FocusFlow app.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        confirmSetup(token, true);
+    }
+
+    private void confirmSetup(String token, boolean copied) {
         new AlertDialog.Builder(this)
                 .setTitle("Set up FocusFlow")
-                .setMessage("Use this set-up code on this tablet? It replaces the key this tablet uses now.")
-                .setPositiveButton("Set up", (d, w) -> applySetup(token))
+                .setMessage((copied ? "Set up FocusFlow on this tablet with the code you copied?"
+                        : "Use this set-up code on this tablet?")
+                        + " It replaces the key this tablet uses now.")
+                .setPositiveButton("Set up", (d, w) -> applySetup(token, copied))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
     /** Check the code with the server, then reload the page with it. */
-    private void applySetup(String token) {
+    private void applySetup(String token, boolean copied) {
         Toast.makeText(this, "Checking the set-up code\u2026", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String[] error = new String[1];
@@ -146,6 +167,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || webView == null) return;
                 if (status == 200) {
+                    if (copied) SetupLink.clearClipboard(this);
                     webView.loadUrl(SetupLink.pageUrl(KIOSK_URL, "/", token));
                     Toast.makeText(this, "FocusFlow is set up on this tablet.", Toast.LENGTH_LONG).show();
                 } else {
@@ -298,7 +320,10 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemUi();
+        if (hasFocus) {
+            hideSystemUi();
+            checkClipboard();
+        }
     }
 
     // --- Lifecycle ---------------------------------------------------------

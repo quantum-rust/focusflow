@@ -1,7 +1,12 @@
 package com.focusflow.admin;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -80,10 +85,64 @@ final class SetupLink {
 
     /** The token from a set-up link for this app (host), or null. */
     static String token(Intent intent, String host) {
-        if (!isLink(intent)) return null;
-        Uri u = intent.getData();
-        if (!host.equals(u.getHost()) || !"/setup".equals(u.getPath())) return null;
+        return isLink(intent) ? tokenFromUri(intent.getData(), host) : null;
+    }
+
+    static String tokenFromUri(Uri u, String host) {
+        if (u == null || !SCHEME.equals(u.getScheme()) || !host.equals(u.getHost())
+                || !"/setup".equals(u.getPath())) return null;
         String t = u.getQueryParameter("token");
         return t != null && TOKEN.matcher(t).matches() ? t : null;
+    }
+
+    // --- Codes copied by a camera app ----------------------------------------
+    // Some camera apps (LineageOS's among them) only copy a QR code's link
+    // instead of opening it. The app then finds it on the clipboard.
+
+    private static final long CLIP_MAX_AGE_MS = 5 * 60_000;
+
+    /**
+     * A focusflow:// link copied in the last few minutes and not looked at
+     * before, or null. Only reads the clipboard's text when something new
+     * was copied recently (Android 8+ can tell without reading it), so it
+     * doesn't look at everything the person copies. {@code seen} holds what
+     * was looked at last.
+     */
+    static String recentCopiedLink(Context c, long[] seen) {
+        ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null || !cm.hasPrimaryClip()) return null;
+        ClipDescription d = cm.getPrimaryClipDescription();
+        if (d == null || !(d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                || d.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST))) return null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            long ts = d.getTimestamp();
+            if (ts == seen[0]) return null;
+            seen[0] = ts;
+            if (System.currentTimeMillis() - ts > CLIP_MAX_AGE_MS) return null;
+        }
+        ClipData clip = cm.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return null;
+        CharSequence text = clip.getItemAt(0).getText();
+        if (text == null && clip.getItemAt(0).getUri() != null) {
+            text = clip.getItemAt(0).getUri().toString();
+        }
+        if (text == null) return null;
+        String link = text.toString().trim();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (link.hashCode() == seen[0]) return null;   // no timestamp before Android 8
+            seen[0] = link.hashCode();
+        }
+        return link.startsWith(SCHEME + "://") ? link : null;
+    }
+
+    /** Empty the clipboard once a copied code has been used. */
+    static void clearClipboard(Context c) {
+        ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            cm.clearPrimaryClip();
+        } else {
+            cm.setPrimaryClip(ClipData.newPlainText("", ""));
+        }
     }
 }

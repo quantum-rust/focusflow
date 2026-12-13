@@ -140,6 +140,11 @@ Both apps open `focusflow://` set-up links, which `./focusflow-token create
 | `focusflow://kiosk/setup?token=fft_…` | Kiosk app | tablet |
 | `focusflow://admin/setup?token=fft_…` | Admin app | parent |
 
+If the camera only copies the link (LineageOS's camera does), open the app:
+when it comes to the front it looks for a FocusFlow set-up link copied in
+the last five minutes, asks, and clears the clipboard after using it. It
+only reads the clipboard's text when something new was copied recently.
+
 The app asks before using the code, checks it with the server
 (`GET /api/state`), then loads its page with the token, which the page
 saves; the admin app also keeps it for notifications. If the server refuses

@@ -24,6 +24,10 @@ versions may contain breaking changes).
     the matching FocusFlow app, which asks, checks the code with the server
     and then saves it, or says why it can't (code refused, server
     unreachable). A web link is still printed for setting up a browser.
+  - **Cameras that only copy the code** (LineageOS's camera): open the
+    FocusFlow app and it finds a set-up code copied in the last five
+    minutes, asks, and clears the clipboard after using it. The key prompt
+    also accepts a whole pasted set-up link.
 - **Logo and colours.** The FocusFlow mark, a golden seven-pointed star
   rising over calm water, with a sea-and-sky palette. New launcher icons for
   both Android apps (the tablet's on a light sea, the admin app's on deep sea

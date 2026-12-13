@@ -48,7 +48,7 @@ def cmd_create(store, args) -> int:
     print()
     print("  Token:     " + token)
     print(f"  App link:  {app_link}")
-    print(f"             (opens the FocusFlow {'kiosk' if tablet else 'admin'} app, which saves the token)")
+    print(f"             (opens the FocusFlow {'kiosk' if tablet else 'admin'} app, or copy it and open the app)")
     print(f"  Web link:  {web_link}")
     print("             (for a web browser instead of the app)")
     print()
@@ -58,7 +58,9 @@ def cmd_create(store, args) -> int:
     if args.qr:
         if shutil.which("qrencode"):
             print(f"Scan this on the device with the FocusFlow {'kiosk' if tablet else 'admin'} "
-                  "app installed (camera or QR scanner):")
+                  "app installed. If the camera opens it, the app asks to set up. If the")
+            print("camera only copies it, open the FocusFlow app (on the tablet, press Home):")
+            print("it finds the copied code and asks.")
             print(flush=True)   # before qrencode writes to the same terminal
             subprocess.run(["qrencode", "-t", "ansiutf8", app_link], check=False)
         else:

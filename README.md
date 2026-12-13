@@ -418,8 +418,11 @@ needs no network and no running server.
 
   `--qr` shows the **app link** as a QR code, if `qrencode` is installed
   (`sudo apt install qrencode`): scan it with the device's camera or a QR
-  scanner app. Some camera apps don't open links to apps; if yours only
-  shows the text, use a QR scanner app, or type the web link instead.
+  scanner app. Some camera apps, such as LineageOS's, only **copy** the
+  link instead of opening it: then just open the FocusFlow app (on the
+  tablet, press Home). It finds a set-up code copied in the last few
+  minutes, asks, and clears the clipboard once it's used. The key prompt
+  on the pages also accepts a whole pasted set-up link.
   `--url https://172.30.1.1:8443` makes the web link use HTTPS.
 - Only a SHA-256 hash of each token is kept, in `data/tokens.json`
   (readable only by you), so a token can't be read back from the Pi.
