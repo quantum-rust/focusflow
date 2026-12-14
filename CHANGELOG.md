@@ -91,6 +91,11 @@ versions may contain breaking changes).
   issues for 1.0.0.
 
 ### Fixed
+- **Everyone tasks missing from the tablet's "next" cards.** The Pi picked
+  each child's next tasks in the order they were stored, not by start time.
+  Everyone's tasks are stored after a child's own, so a child's later tasks
+  could push an earlier Everyone task out of the upcoming cards. Tasks are now
+  sorted by start time first.
 - **Setting up the app from a QR code could end at an empty key prompt.**
   The app handed the key over by changing only the page address's `#`
   part, which an older cached copy of the page script ignored. The app now

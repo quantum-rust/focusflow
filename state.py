@@ -150,7 +150,14 @@ def compute_person_state(
     day_key: str,
     tz,
 ) -> dict[str, Any]:
-    tasks = person_cfg.get("tasks", [])
+    # In time order, so "next" means the soonest tasks, not the first ones
+    # stored. Everyone's tasks are added after a person's own, so without
+    # this they could be crowded out of the upcoming cards. Starts are
+    # HH:MM, so text order is time order; equal times keep their stored order.
+    tasks = sorted(
+        (t for t in person_cfg.get("tasks", []) if isinstance(t, dict)),
+        key=lambda t: str(t.get("start", "")),
+    )
     color = person_cfg.get("color", "#666666")
     beeps = person_cfg.get("beeps", 1)
     sound = person_cfg.get("sound")
