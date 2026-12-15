@@ -105,6 +105,16 @@ p code, li code { background: var(--shallows); color: var(--deep-sea); padding: 
 .needs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0; list-style: none; }
 .needs li { background: #fff; border-radius: 16px; padding: 18px 20px; margin: 0; box-shadow: 0 1px 2px rgba(11, 61, 92, 0.05); }
 
+/* Questions */
+.faq { display: grid; gap: 12px; max-width: 860px; }
+.faq-item { background: var(--mist); border-radius: 16px; padding: 0 22px; }
+.faq-item summary { cursor: pointer; font-weight: 800; font-size: 19px; padding: 18px 0; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: "+"; color: var(--ocean); font-size: 24px; line-height: 1; flex: none; }
+.faq-item[open] summary::after { content: "\2212"; }
+.faq-item summary:focus-visible { outline: 3px solid var(--ocean); outline-offset: 3px; border-radius: 8px; }
+.faq-item p { margin: 0 0 18px; color: var(--ink-soft); }
+
 /* Footer */
 .site-footer { padding: 40px 0 56px; color: var(--ink-soft); font-size: 15px; }
 .site-footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; align-items: center; }

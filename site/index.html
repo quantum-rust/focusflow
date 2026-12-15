@@ -3,8 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FocusFlow: calm daily routines for children with ADHD</title>
-<meta name="description" content="FocusFlow is a wall tablet that shows each child what to do now and next, so reminders come from the screen, not from a parent. Runs on your own Raspberry Pi.">
+<title>FocusFlow: a visual schedule for children with ADHD</title>
+<meta name="description" content="A free visual schedule for children with ADHD: a wall tablet shows what to do now and next, with timers, sounds and a reward star. Runs on your own Raspberry Pi.">
+<link rel="canonical" href="https://quantum-rust.github.io/focusflow-site/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0B3D5C">
+<meta name="author" content="Denis O'Toole">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FocusFlow">
+<meta property="og:title" content="FocusFlow: calm daily routines for children with ADHD">
+<meta property="og:description" content="A wall tablet shows each child what to do now and next, with timers, their own sounds and a reward star. Free, private, and it runs on your own Raspberry Pi.">
+<meta property="og:url" content="https://quantum-rust.github.io/focusflow-site/">
+<meta property="og:image" content="https://quantum-rust.github.io/focusflow-site/img/screens/tablet.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="800">
+<meta property="og:image:alt" content="The FocusFlow tablet with a column of tasks and timers for each of three children.">
+<meta property="og:locale" content="en_IE">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="FocusFlow: calm daily routines for children with ADHD">
+<meta name="twitter:description" content="A wall tablet shows each child what to do now and next. Free, private, runs on your own Raspberry Pi.">
+<meta name="twitter:image" content="https://quantum-rust.github.io/focusflow-site/img/screens/tablet.png">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "FocusFlow",
+  "url": "https://quantum-rust.github.io/focusflow-site/",
+  "image": "https://quantum-rust.github.io/focusflow-site/img/screens/tablet.png",
+  "description": "FocusFlow is a free visual schedule for children with ADHD: a wall tablet shows each child what to do now and next, with timers, their own sounds and a reward star. Parents confirm from their phone. Runs privately on your own Raspberry Pi.",
+  "applicationCategory": "LifestyleApplication",
+  "applicationSubCategory": "Visual schedule and routine timer",
+  "operatingSystem": "Android, Linux (Raspberry Pi)",
+  "isAccessibleForFree": true,
+  "offers": {
+   "@type": "Offer",
+   "price": "0",
+   "priceCurrency": "EUR"
+  },
+  "license": "https://quantum-rust.github.io/focusflow-site/license.txt",
+  "author": {
+   "@type": "Person",
+   "name": "Denis O'Toole"
+  },
+  "downloadUrl": "https://github.com/quantum-rust/focusflow-site/releases",
+  "featureList": [
+   "Wall tablet with a column per child",
+   "Task timers that wait for a parent",
+   "School, holiday and other schedules",
+   "Each child's own start and done sounds, including uploads",
+   "Seven-point reward star",
+   "Colour vision and low vision support",
+   "Runs privately on a Raspberry Pi"
+  ],
+  "screenshot": [
+   "https://quantum-rust.github.io/focusflow-site/img/screens/tablet.png",
+   "https://quantum-rust.github.io/focusflow-site/img/screens/schedules-phone.png",
+   "https://quantum-rust.github.io/focusflow-site/img/screens/sounds-phone.png"
+  ]
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   {
+    "@type": "Question",
+    "name": "What is FocusFlow?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "FocusFlow is a visual routine and task timer for families. A tablet on the wall shows each child what to do now and what comes next, counts down the time, and plays that child's own sound when a task starts. Parents confirm each task from their phone, and a seven-pointed reward star fills one good day at a time."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Who is FocusFlow for?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Families of children with ADHD, and any household that wants calmer mornings and evenings. It moves reminders from a parent's voice onto a neutral screen. It is meant to support professional help, such as Parent Management Training, not to replace it."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can we have different routines for school days and holidays?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. Keep as many schedules as you like, such as School and Holiday, each with its own tasks and settings for every child, and switch the tablet between them from a parent's phone in a second. Tasks can also run only on certain days of the week."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can each child have their own sounds?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. Each child has a start sound and a done sound, so they can tell whose task started without looking. Choose from the built-in sounds or upload your own MP3, WAV or OGG files, then set each sound's volume and trim it to the part you want."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Does FocusFlow need the internet or an account?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "No. FocusFlow runs on your own Raspberry Pi on your home network. There is no cloud service, no account and no tracking, and your family's routine never leaves your house."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "What do I need to run it?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "A Raspberry Pi or other small Linux computer with Docker, an Android tablet for the wall (Android 5 or newer) and an Android phone for each parent (Android 8 or newer). The step-by-step guide covers the setup."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Is FocusFlow free?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes, for personal, educational and non-commercial use, under the FocusFlow Non-Commercial License. The apps are free to download."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Does it work for children with colour blindness or low vision?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. For a child with a colour vision deficiency, FocusFlow suggests colours they can tell apart and marks overdue tasks with stripes and a label. For a child with low vision or no sight, the tablet reads their tasks aloud."
+    }
+   }
+  ]
+ }
+]
+</script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="css/site.css">
 </head>
@@ -21,6 +150,7 @@
       <a href="#how">How it works</a>
       <a href="#features">Features</a>
       <a href="#screens">Screens</a>
+      <a href="#faq">Questions</a>
       <a href="get-started.html">Get started</a>
     </nav>
   </div>
@@ -32,7 +162,7 @@
       <div>
         <p class="eyebrow">For families managing ADHD</p>
         <h1>The screen gives the reminder, so you don't have to.</h1>
-        <p class="lead">FocusFlow is a tablet on the wall that shows each child what to do now and what comes next. Parents confirm from their phone, and a reward star fills one day at a time. It runs on your own Raspberry Pi, at home.</p>
+        <p class="lead">FocusFlow is a visual schedule on the wall: a tablet that shows each child what to do now and what comes next, with a timer and their own sound. Parents confirm from their phone, and a reward star fills one day at a time. It runs on your own Raspberry Pi, at home.</p>
         <div class="actions">
           <a class="btn btn-primary" href="get-started.html">Set it up</a>
           <a class="btn btn-ghost" href="https://github.com/quantum-rust/focusflow-site/releases">Download the apps</a>
@@ -48,7 +178,7 @@
   <section class="band" aria-labelledby="why">
     <div class="wrap">
       <h2 id="why">A neutral screen, not another argument</h2>
-      <p class="section-lead">Reminders from a parent can turn into negotiation. FocusFlow moves the prompt onto a calm, predictable display, and keeps the parent out of the moment. It's designed to support professional therapy such as Parent Management Training, not to replace it.</p>
+      <p class="section-lead">Reminders from a parent can turn into negotiation. Visual schedules and timers are a familiar support for children with ADHD, and FocusFlow puts one on a calm, predictable display that keeps the parent out of the moment. It's designed to support professional therapy such as Parent Management Training, not to replace it.</p>
       <div class="principles">
         <div class="principle">
           <span class="num">1</span>
@@ -82,6 +212,7 @@
             <ul>
               <li>Big, clear cards that read across the room</li>
               <li>A friendly clock and the next few tasks when nothing is due</li>
+              <li>Each child's own start and done sounds</li>
               <li>Spoken announcements for children with low vision</li>
             </ul>
           </div>
@@ -103,6 +234,32 @@
           </div>
           <div class="phone"><img src="img/screens/rewards-phone.png" width="780" height="1688" alt="The Progress and Rewards page: Sam's star with five of seven points gold, and a table of the last days with tasks done and the days that earned a point." loading="lazy"></div>
         </div>
+        <div class="step">
+          <div class="step-text">
+            <p class="eyebrow">School days and holidays</p>
+            <h3>A routine for every kind of day</h3>
+            <p>Keep a School schedule, a Holiday schedule, or as many as you need. Each has its own tasks and its own settings for every child. Switch the tablet between them from your phone, and it changes in a second.</p>
+            <ul>
+              <li>Copy School to make Holiday, then change what's different</li>
+              <li>Edit next week's schedule while the tablet shows this one</li>
+              <li>Download a schedule as a file, or import one</li>
+            </ul>
+          </div>
+          <div class="phone"><img src="img/screens/schedules-phone.png" width="780" height="1688" alt="The weekly schedule page on a phone: the tablet is showing School while Holiday is being edited, with buttons to make, copy, rename, delete, download and import schedules." loading="lazy"></div>
+        </div>
+        <div class="step">
+          <div class="step-text">
+            <p class="eyebrow">Sounds they know</p>
+            <h3>Hear whose task it is</h3>
+            <p>Each child gets a start sound and a done sound, so they know a task is theirs without looking up. Pick a built-in sound, or upload your own: a bike bell, a favourite tune, a recording of a grandparent.</p>
+            <ul>
+              <li>Set each sound's volume</li>
+              <li>Trim it by ear: play it and tap where it should start and end</li>
+              <li>Different sounds for school days and holidays, if you like</li>
+            </ul>
+          </div>
+          <div class="phone"><img src="img/screens/sounds-phone.png" width="780" height="1688" alt="The Sounds page on a phone: an upload form, and an uploaded 'Bike bell' sound used by Sam, with a volume slider at 80% and trim points from 0 to 1.2 seconds." loading="lazy"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -116,6 +273,16 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
           <h3>A week at a glance</h3>
           <p>Plan the whole week in a calendar, Sunday first. Tap a day to add a task, or a task to change it.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 002 2h12"/><path d="M11 8h6M11 12h4"/></svg>
+          <h3>School and holiday schedules</h3>
+          <p>Keep separate routines for school days, holidays or weekends away, and switch the tablet between them from your phone.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+          <h3>Your own sounds</h3>
+          <p>Upload sounds your children recognise, set how loud they play, and trim them to just the part you want.</p>
         </div>
         <div class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M15.5 14.6c2.6-.3 4.8 1.2 5.5 4.4"/></svg>
@@ -155,7 +322,7 @@
         <div class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v12a1 1 0 01-1 1H4a1 1 0 01-1-1V8"/><path d="M1.5 3.5h21v4.5h-21zM10 12h4"/></svg>
           <h3>Backups in one file</h3>
-          <p>Download the schedule, the reward history and settings in one file from the admin page, and restore it any time.</p>
+          <p>Download every schedule, your sounds, the reward history and settings in one file from the admin page, and restore it any time.</p>
         </div>
       </div>
     </div>
@@ -174,6 +341,46 @@
           <img src="img/screens/tablet.png" width="1280" height="800" alt="The tablet with three children's columns, an overdue task, active countdowns and a completed task in gold." loading="lazy">
           <figcaption>The tablet. Overdue tasks wait for a parent; completed ones shine gold for a moment.</figcaption>
         </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="band" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title">Questions parents ask</h2>
+      <div class="faq">
+        <details class="faq-item">
+          <summary>What is FocusFlow?</summary>
+          <p>FocusFlow is a visual routine and task timer for families. A tablet on the wall shows each child what to do now and what comes next, counts down the time, and plays that child's own sound when a task starts. Parents confirm each task from their phone, and a seven-pointed reward star fills one good day at a time.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Who is FocusFlow for?</summary>
+          <p>Families of children with ADHD, and any household that wants calmer mornings and evenings. It moves reminders from a parent's voice onto a neutral screen. It is meant to support professional help, such as Parent Management Training, not to replace it.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can we have different routines for school days and holidays?</summary>
+          <p>Yes. Keep as many schedules as you like, such as School and Holiday, each with its own tasks and settings for every child, and switch the tablet between them from a parent's phone in a second. Tasks can also run only on certain days of the week.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can each child have their own sounds?</summary>
+          <p>Yes. Each child has a start sound and a done sound, so they can tell whose task started without looking. Choose from the built-in sounds or upload your own MP3, WAV or OGG files, then set each sound's volume and trim it to the part you want.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Does FocusFlow need the internet or an account?</summary>
+          <p>No. FocusFlow runs on your own Raspberry Pi on your home network. There is no cloud service, no account and no tracking, and your family's routine never leaves your house.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What do I need to run it?</summary>
+          <p>A Raspberry Pi or other small Linux computer with Docker, an Android tablet for the wall (Android 5 or newer) and an Android phone for each parent (Android 8 or newer). The step-by-step guide covers the setup.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Is FocusFlow free?</summary>
+          <p>Yes, for personal, educational and non-commercial use, under the FocusFlow Non-Commercial License. The apps are free to download.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Does it work for children with colour blindness or low vision?</summary>
+          <p>Yes. For a child with a colour vision deficiency, FocusFlow suggests colours they can tell apart and marks overdue tasks with stripes and a label. For a child with low vision or no sight, the tablet reads their tasks aloud.</p>
+        </details>
       </div>
     </div>
   </section>
