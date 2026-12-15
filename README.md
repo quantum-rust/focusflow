@@ -43,6 +43,8 @@ focusflow/
 ├── validation.py           # Schedule and input validation
 ├── history.py              # Progress history (SQLite) and reward stars
 ├── backup.py               # Backup and restore (.zip)
+├── schedules.py            # Named schedules (School, Holiday, ...) and which one is active
+├── sounds.py               # Uploaded sounds: storage, volume and trim
 ├── tokens.py               # Device tokens: create, check, revoke
 ├── focusflow-token         # Offline tool to make and revoke device tokens
 ├── site/                   # Project website (Codeberg Pages)
@@ -57,8 +59,10 @@ focusflow/
 │   ├── admin.html          # Admin page (phone), styles and script inline
 │   ├── schedule.html       # Weekly schedule; add/edit/delete tasks (phone)
 │   ├── report.html         # Progress & rewards: each person's star (phone)
+│   ├── sounds.html         # Upload, trim and adjust sounds (phone)
 │   ├── js/
 │   │   ├── kiosk.js        # Kiosk logic (sound, time sync, rendering)
+│   │   ├── sounds.js       # Plays a sound with its volume and trim (tablet and phone)
 │   │   ├── auth.js         # API key: sends it, asks for it when missing
 │   │   ├── star.js         # Draws the seven-pointed reward star
 │   │   └── admin.js        # Not currently loaded (admin.html has its own script)
@@ -68,9 +72,12 @@ focusflow/
 └── .zed/tasks.json         # Zed tasks: build/install the kiosk app, tablet logs
 ```
 
-`schedule.json` is personal and not in the repository. With Docker it lives
-in `data/schedule.json` (gitignored; only `data/.gitkeep` is committed). The
-server creates an empty one on first start.
+Your schedules and sounds are personal and not in the repository. With Docker
+they live in `data/` (gitignored; only `data/.gitkeep` is committed):
+`data/schedules/<name>.json` for each schedule, `data/active-schedule.json`
+for the one the tablet shows, and `data/sounds/` for uploaded sounds. On first
+start the server moves an existing `data/schedule.json` to
+`data/schedules/Main.json`, or creates an empty `Main` schedule.
 
 ## Setup
 
@@ -104,7 +111,9 @@ debug mode.
 | Environment variable | Default | Purpose |
 |---|---|---|
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis connection |
-| `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`, i.e. `./data/schedule.json` on the host) | Schedule location |
+| `SCHEDULE_FILE` | `schedule.json` (Docker: `/app/data/schedule.json`, i.e. `./data/schedule.json` on the host) | Where the single schedule used to be: its folder is the data folder, and a file still there is moved in as the `Main` schedule |
+| `SCHEDULES_DIR` | `<data folder>/schedules` | The named schedules |
+| `SOUNDS_DIR` | `<data folder>/sounds` | Uploaded sounds |
 | `FOCUSFLOW_UID` / `FOCUSFLOW_GID` | `1000` / `1000` | Docker only, set in `.env`: the user the server runs as, which must own `./data` |
 | `TZ` | system zone (UTC in Docker) | Server timezone, used when no household timezone is set |
 | `FOCUSFLOW_API_KEY` | `focusflow-dummy-key` | The shared key every `/api/` request can send (see [API key](#api-key)); `off` to accept only device tokens |
@@ -189,7 +198,32 @@ When a person has one of these:
 The page re-reads the schedule just before each save. If the task was changed
 on another phone in the meantime, the save is refused and the table reloads.
 
-## Schedule Configuration (schedule.json)
+## Schedules (School, Holiday, ...)
+
+FocusFlow can keep several schedules, for example **School** and **Holiday**.
+Each is complete on its own: its tasks *and* each person's settings (colour,
+colour vision, sight, sounds, reward target, timezone). The tablet shows one
+of them, the *active* schedule; the progress history and stars are per
+person, so they carry on whichever schedule is showing.
+
+- **Switch** with **Showing on the tablet** at the top of the admin page or
+  the weekly schedule page. The tablet changes within a second.
+- **Edit** any schedule, not just the one showing: choose it under
+  **Editing** on the weekly schedule page. Tasks and settings you change go
+  to that schedule.
+- **New…** starts an empty schedule; **Copy…** copies the one you're
+  editing, the quickest way to make Holiday from School. **Rename…** and
+  **Delete** work on the one you're editing (the schedule showing on the
+  tablet can't be deleted).
+- **Download .json** saves the schedule you're editing as a file (in the
+  admin app: Downloads/FocusFlow); **Import .json…** adds one from a file as a
+  new schedule, after checking it.
+
+Schedule names may use letters, numbers, spaces and `- _ ' ( ) & +`, up to
+40 characters; each is stored as `data/schedules/<name>.json`, and you can
+edit those files by hand too (the server notices changes within a second).
+
+## Schedule Configuration (schedules/&lt;name&gt;.json)
 
 ```json
 {
@@ -223,8 +257,8 @@ on another phone in the meantime, the save is refused and the table reloads.
 | sight | string (optional) | `low` (low vision) or `none` (no sight): turns on spoken announcements. Omit for typical sight. |
 | reward_percent | integer (optional) | Day target for the reward star: the percentage of a day's tasks (1–100) that earns a point. Omit for the default (80). |
 | beeps | integer | Number of beeps played when a task starts, so you can hear whose task it is |
-| sound | string (optional) | Path to a media file (`.mp3`/`.wav`/`.ogg`) under `static/` played when a task starts. If it's missing, the beeps play instead. |
-| complete_sound | string (optional) | Media file played when a task is completed. If it's missing, a rising chime plays instead. |
+| sound | string (optional) | The sound played when a task starts: `sounds/<file>` for a built-in sound in `static/sounds/`, or `media/<file>` for an uploaded one (see [Audio Cues](#audio-cues)). Without one, the beeps play. |
+| complete_sound | string (optional) | The sound played when a task is completed, in the same form. Without one, a rising chime plays. |
 | tasks[].task | string | Task name shown on the card |
 | tasks[].start | string | Start time, 24-hour `HH:MM` |
 | tasks[].duration_min | integer | Duration in minutes (positive) |
@@ -319,14 +353,25 @@ row, a reconnecting overlay appears.
 | / | GET | Kiosk display page |
 | /admin | GET | Admin page |
 | /admin/schedule | GET | Weekly schedule page (add, edit and delete tasks) |
-| /api/schedule | GET | Returns the current schedule JSON |
-| /api/schedule | POST | Saves an updated schedule (validated) |
+| /admin/sounds | GET | Sounds page (upload, trim and adjust sounds) |
+| /api/schedule | GET | A schedule (`?name=`; default: the active one), with its name in `X-Schedule-Name`; `&download=1` sends it as a file |
+| /api/schedule | POST | Saves a schedule (`?name=`; default: the active one), validated |
+| /api/schedules | GET | Every schedule (name, people, tasks) and which one is `active` |
+| /api/schedules | POST | Adds a schedule: `{"name"}` empty, `{"name", "copy_from"}` a copy, or `{"name", "data"}` an import |
+| /api/schedules/active | POST | Shows another schedule on the tablet: `{"name"}` |
+| /api/schedules/rename | POST | `{"name", "new_name"}` |
+| /api/schedules/delete | POST | `{"name"}`; not the active one |
+| /api/sounds | GET | Built-in and uploaded sounds, with who uses each |
+| /api/sounds | POST | Uploads a sound: the file as the request body, `?name=` |
+| /api/sounds/&lt;file&gt; | POST | Changes an uploaded sound's `name`, `volume` (0–100), `start` and `end` (seconds; `end` `null` = to the end) |
+| /api/sounds/&lt;file&gt;/delete | POST | Deletes an uploaded sound, unless a schedule still uses it (`409`, with who) |
+| /media/&lt;file&gt; | GET | An uploaded sound file (no key needed, like the built-in sounds, since the tablet plays it with an audio element) |
 | /api/time | GET | Server time (`iso`, `timestamp`, `timezone`) for clock sync |
 | /api/state | GET | Current state for every person (including `muted`) |
 | /api/task/resolve | POST | Marks a task complete or missed |
 | /api/task/clear | POST | Clears a flag (undo complete or clear missed) |
 | /api/mute | POST | Mutes or unmutes a person's sounds |
-| /api/assignee | POST | Changes one person's `color`, `color_deficiency`, `sight` or `reward_percent` |
+| /api/assignee | POST | Changes one person's `color`, `color_deficiency`, `sight`, `reward_percent`, `sound` or `complete_sound` |
 | /admin/report | GET | Progress & rewards page |
 | /api/progress | GET | Each person's current star, with a daily summary and earlier stars |
 | /api/progress/reward | POST | Gives a reward early: ends the current star, and a new one starts the next day |
@@ -341,10 +386,11 @@ POST /api/assignee
 {"person": "Billy", "sight": "low"}
 ```
 
-Changes one person's settings, `color`, `color_deficiency`, `sight` and
-`reward_percent`, and nothing else; the weekly schedule page uses it. Send any of them.
-`null` removes `color_deficiency`, `sight` or `reward_percent` (back to the
-default). Only the settings sent are checked, so a task elsewhere in the
+Changes one person's settings, `color`, `color_deficiency`, `sight`,
+`reward_percent`, `sound` and `complete_sound`, and nothing else, in the
+schedule named by `"schedule"` (default: the active one); the weekly schedule
+page uses it. Send any of them. `null` removes any of them but `color` (back
+to the default). Only the settings sent are checked, so a task elsewhere in the
 schedule that wouldn't pass a full save can't block the change. An unknown
 person returns `404`; any other field returns `400`.
 
@@ -485,7 +531,8 @@ the tablet within a second.
   or `achromatopsia`
 - `sight` (if present) must be `low` or `none`
 - `sound` and `complete_sound` (if present) must be plain relative paths
-  ending in `.mp3`, `.wav` or `.ogg`
+  ending in `.mp3`, `.wav` or `.ogg`; an uploaded sound (`media/...`) must be
+  in the sound library. Neither can be set for Everyone.
 - `start` must be 24-hour `HH:MM`
 - `duration_min` must be a positive integer
 - `days` (if present) must be a non-empty list of valid day abbreviations
@@ -546,22 +593,28 @@ worth keeping:
 
 | File in the backup | What it is |
 |---|---|
-| `schedule.json` | The schedule, including people's settings |
+| `schedules/<name>.json` | Every schedule, including people's settings |
+| `sounds/` | The uploaded sounds, and `sounds.json` with their names, volume and trim |
 | `history.db` | The reward history: days, completed and missed tasks, shard changes, rewards |
 | `settings.json` | Who is muted |
-| `manifest.json` | When the backup was made, and its format |
+| `manifest.json` | When the backup was made, its format, and the active schedule |
 
 The history is copied consistently even while the server is using it.
 Today's task flags aren't included; they only apply to the day they were
 made. In the admin app, the backup is saved to **Downloads/FocusFlow** on the
 phone.
 
-**Restore from backup…** uploads a backup and replaces the schedule, the
-reward history and the mute settings. Before anything is changed, the backup
-is checked (it must be a FocusFlow backup, the schedule must pass validation
-and the history must be readable), and the current data is saved on the Pi
+**Restore from backup…** uploads a backup and replaces the schedules, the
+uploaded sounds, the reward history and the mute settings. Before anything is
+changed, the backup is checked (it must be a FocusFlow backup, every schedule
+must pass validation, the sounds must be sound files and the history must be
+readable), and the current data is saved on the Pi
 as `data/pre-restore-<date>-<time>.zip`; the last five are kept. If a restore
 was a mistake, restore that file. Uploads are limited to 20 MB.
+
+A backup from before named schedules has a single `schedule.json`: restoring
+it makes that the only schedule, called `Main`, and leaves the uploaded
+sounds as they are.
 
 ## Audio Cues
 
@@ -570,9 +623,26 @@ of `beeps` if there's no sound file. This lets a child tell whose task started
 without looking at the screen. When a parent marks a task complete, it plays
 `complete_sound`, or a rising chime.
 
-Put media files in `static/sounds/` and refer to them as `sounds/<file>` in
-the schedule. If a file is missing or won't play, synthesised tones are used
-instead.
+Choose each person's **Start** and **Done** sounds on the weekly schedule
+page, with ▶ to hear them. The choices belong to the schedule being edited,
+so a person can have different sounds in School and Holiday.
+
+**Your own sounds:** the **Sounds** page (from the admin page) uploads MP3,
+WAV or OGG files of up to 3 MB each, from a phone or a computer. For each
+one you can:
+
+- rename it;
+- set its volume (0–100%);
+- trim it: set where it starts and ends, by typing seconds, or by playing
+  the whole sound and tapping **Start here** and **End here** at the right
+  moments, then **Play clip** to check;
+- delete it, once no schedule uses it (the page says who does).
+
+Uploaded sounds are stored in `data/sounds/` and referred to as
+`media/<file>`. The built-in sounds are in `static/sounds/`, as
+`sounds/<file>`; put more files there to add built-ins. The tablet plays at
+most 10 seconds of any sound. If a file is missing or won't play,
+synthesised tones are used instead.
 
 Each person's sounds can be muted from the admin page.
 
@@ -726,8 +796,8 @@ services:
       # .env; until then the dummy key is used (and the server warns).
       - FOCUSFLOW_API_KEY=${FOCUSFLOW_API_KEY:-focusflow-dummy-key}
     volumes:
-      # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
-      # not the file, so saves can replace it atomically.
+      # Your schedules and sounds: ./data on the Pi. Mount the folder,
+      # not single files, so saves can replace them atomically.
       - ./data:/app/data
       - ./static:/app/static:ro
       # HTTPS: server.crt and server.key from your CA (see README, HTTPS).
@@ -743,9 +813,10 @@ Start it with:
 docker compose up -d
 ```
 
-- **Your schedule is `./data/schedule.json` on the Pi.** Put your own file
-  there, or edit it in place: the server notices changes within a second,
-  with no restart. Saves from the admin page write to the same file.
+- **Your schedules are in `./data/schedules/` on the Pi**, one
+  `<name>.json` each, and `./data/active-schedule.json` says which one the
+  tablet shows. You can edit them in place: the server notices changes within
+  a second, with no restart. Uploaded sounds are in `./data/sounds/`.
 - The server runs as your own user rather than root, so you can edit
   `./data` without `sudo`. The default is uid/gid 1000, the first user on
   Raspberry Pi OS. If `id` shows different numbers, set them in a `.env` file
@@ -791,6 +862,10 @@ docker compose up -d
   docker compose cp focusflow:/app/data/schedule.json data/schedule.json
   docker volume rm focusflow_focusflow-data
   ```
+- **To named schedules (after 0.10.0):** nothing to do. On first start the
+  server moves `data/schedule.json` to `data/schedules/Main.json` and shows
+  it; rename it on the weekly schedule page if you like. Back up first if you
+  might go back to an older version, which only reads `data/schedule.json`.
 - **To 0.10.0 from any earlier version:** every device now needs the API
   key. Each one asks for it once; see [API key](#api-key). Restart the kiosk
   app so it loads the new page scripts, and install kiosk app 1.1 for spoken

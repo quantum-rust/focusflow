@@ -14,6 +14,16 @@ from datetime import timezone as _utc
 REDIS_HOST: str = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT: int = int(os.environ.get("REDIS_PORT", "6379"))
 DEFAULT_SCHEDULE_FILE: str = os.environ.get("SCHEDULE_FILE", "schedule.json")
+# The data folder: everything FocusFlow keeps lives here.
+DATA_DIR: str = os.path.dirname(os.path.abspath(DEFAULT_SCHEDULE_FILE))
+# Named schedules (School.json, Holiday.json, ...), each a complete schedule
+# in the format SCHEDULE_FILE used to hold, and which one the tablet shows.
+# A schedule.json from before this is moved in as "Main" on first start.
+SCHEDULES_DIR: str = os.environ.get("SCHEDULES_DIR", os.path.join(DATA_DIR, "schedules"))
+ACTIVE_SCHEDULE_FILE: str = os.path.join(DATA_DIR, "active-schedule.json")
+MIGRATED_SCHEDULE_NAME: str = "Main"
+# Uploaded sounds, with sounds.json holding each one's name, volume and trim.
+SOUNDS_DIR: str = os.environ.get("SOUNDS_DIR", os.path.join(DATA_DIR, "sounds"))
 # Celebration display duration (10 seconds)
 COMPLETE_EXPIRY_SECONDS: int = int(os.environ.get("COMPLETE_EXPIRY_SECONDS", "10"))
 DONE_SET_EXPIRY_SECONDS: int = int(os.environ.get("DONE_SET_EXPIRY_SECONDS", "86400"))

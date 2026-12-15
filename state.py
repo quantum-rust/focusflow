@@ -11,11 +11,12 @@ from datetime import datetime
 from typing import Any
 import redis
 
+import schedules
 from config import (
     COMPLETE_EXPIRY_SECONDS,
     DONE_SET_EXPIRY_SECONDS,
-    DEFAULT_SCHEDULE_FILE,
     EVERYONE,
+    SCHEDULES_DIR,
     logger,
     resolve_schedule_tz,
 )
@@ -53,40 +54,39 @@ def expand_everyone(schedules: dict[str, Any]) -> dict[str, Any]:
     return people
 
 class ScheduleCache:
-    """In-memory cache of the schedule file with mtime-based invalidation."""
+    """The active schedule, kept in memory and re-read when it changes: when
+    its file is saved, or another schedule becomes the active one."""
 
-    def __init__(self, file_path: str) -> None:
-        self._file_path = file_path
-        self._mtime: float = 0.0
+    def __init__(self) -> None:
+        self._key: tuple[str | None, float] = (None, 0.0)
         self._data: dict[str, Any] = {}
         self._top_level: dict[str, Any] = {}
 
     def _refresh_if_stale(self) -> None:
+        path = schedules.active_path()
         try:
-            current_mtime = os.path.getmtime(self._file_path)
+            key = (path, os.path.getmtime(path)) if path else (None, 0.0)
         except FileNotFoundError:
-            logger.warning("Schedule file not found: %s", self._file_path)
-            self._data = {}
-            self._top_level = {}
+            key = (path, -1.0)
+        if key == self._key:
             return
-
-        if current_mtime == self._mtime:
+        self._key = key
+        self._data, self._top_level = {}, {}
+        if not path or key[1] < 0:
+            logger.warning("No active schedule to show (%s).", path or SCHEDULES_DIR)
             return
-
         try:
-            with open(self._file_path, "r", encoding="utf-8") as fh:
+            with open(path, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
-                self._top_level = raw
-                self._data = raw.get("schedules", {})
-            self._mtime = current_mtime
-            logger.info("Schedule cache refreshed from disk.")
+            self._top_level = raw
+            self._data = raw.get("schedules", {})
+            logger.info("Schedule cache refreshed from %s.", path)
         except (json.JSONDecodeError, OSError) as exc:
-            logger.error("Failed to parse schedule file: %s", exc)
-            self._data = {}
-            self._top_level = {}
+            logger.error("Failed to parse schedule file %s: %s", path, exc)
+            self._key = (None, 0.0)   # try again next time
 
     def get_schedules(self) -> dict[str, Any]:
-        """The schedule as saved, including "Everyone"."""
+        """The active schedule as saved, including "Everyone"."""
         self._refresh_if_stale()
         return self._data
 
@@ -98,7 +98,7 @@ class ScheduleCache:
         self._refresh_if_stale()
         return self._top_level.get("timezone")
 
-schedule_cache = ScheduleCache(DEFAULT_SCHEDULE_FILE)
+schedule_cache = ScheduleCache()
 
 # --- TIME HELPERS --------------------------------------------------------
 
@@ -134,12 +134,6 @@ def parse_time_str_to_ms(time_str: str, now_ms: int, tz) -> int:
     return int(task_dt.timestamp() * 1000)
 
 # --- ATOMIC FILE WRITE ---------------------------------------------------
-
-def write_schedule_atomic(data: dict[str, Any]) -> None:
-    tmp_path = DEFAULT_SCHEDULE_FILE + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2)
-    os.replace(tmp_path, DEFAULT_SCHEDULE_FILE)
 
 # --- STATE COMPUTATION ---------------------------------------------------
 

@@ -125,40 +125,31 @@
    * Attempt to play a media file, falling back to a synth-based function
    * if the file is missing, the path is null, or playback fails.
    */
-  function playSoundWithFallback(soundPath, fallbackFn) {
+  function playSoundWithFallback(soundPath, clip, fallbackFn) {
     // Resolves when the sound has finished (or after 10 s at most), so a
-    // spoken announcement can follow it instead of talking over it.
-    return new Promise(resolve => {
-      const fallback = () => setTimeout(resolve, fallbackFn() || 0);
-      if (!soundPath) { fallback(); return; }
-      const audio = new Audio(soundPath);
-      const cap = setTimeout(resolve, 10000);
-      const done = () => { clearTimeout(cap); resolve(); };
-      audio.addEventListener('ended', done);
-      audio.play().catch(err => {
-        console.warn(`Media playback failed (${soundPath}), using fallback.`, err);
-        clearTimeout(cap);
-        fallback();
-      });
-    });
+    // spoken announcement can follow it instead of talking over it. An
+    // uploaded sound plays with its volume and trim (clip).
+    const fallback = () => new Promise(resolve => setTimeout(resolve, fallbackFn() || 0));
+    if (!soundPath) return fallback();
+    return FocusFlowSounds.play(soundPath, clip).then(ok => (ok ? undefined : fallback()));
   }
 
   /**
    * Play the activation sound for a person, respecting mute preference.
    */
-  function playActivationSound(person, soundPath, beepCount = 1) {
+  function playActivationSound(person, soundPath, clip, beepCount = 1) {
     initAudio();
     if (isMuted(person)) return Promise.resolve();
-    return playSoundWithFallback(soundPath, () => playBeeps(beepCount));
+    return playSoundWithFallback(soundPath, clip, () => playBeeps(beepCount));
   }
 
   /**
    * Play the completion sound for a person, respecting mute preference.
    */
-  function playCompleteSound(person, soundPath) {
+  function playCompleteSound(person, soundPath, clip) {
     initAudio();
     if (isMuted(person)) return Promise.resolve();
-    return playSoundWithFallback(soundPath, playAscendingTone);
+    return playSoundWithFallback(soundPath, clip, playAscendingTone);
   }
 
   /** Per-person mute flags, as reported by the server in /api/state. */
@@ -641,10 +632,10 @@
           const cur = soundKeys(p);
           let sound = Promise.resolve();
           if (cur.active && cur.active !== prev.active) {
-            sound = playActivationSound(p.person, p.sound, p.beeps);
+            sound = playActivationSound(p.person, p.sound, p.sound_clip, p.beeps);
           }
           if (cur.complete && cur.complete !== prev.complete) {
-            sound = sound.then(() => playCompleteSound(p.person, p.complete_sound));
+            sound = sound.then(() => playCompleteSound(p.person, p.complete_sound, p.complete_sound_clip));
           }
           soundedTasks[p.person] = cur;
           announceChanges(p, sound);

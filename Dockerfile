@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY config.py state.py validation.py history.py backup.py tokens.py app.py ./
+COPY config.py state.py schedules.py sounds.py validation.py history.py backup.py tokens.py app.py ./
 COPY static/ static/
 
 # The schedule lives in its own folder, writable by the unprivileged user,

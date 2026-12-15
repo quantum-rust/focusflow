@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FocusFlow Sounds</title>
+<style>
+  .brand { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+  .brand img { width: 44px; height: 36px; display: block; }
+  .brand-name { font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; font-weight: 900; font-size: 1.6rem; letter-spacing: -0.02em; color: #0B3D5C; }
+  .brand-name .flow { color: #1F6F9F; }
+  .brand-sub { font-weight: 700; font-size: 1rem; color: #3E6A85; margin-left: 0.25rem; }
+  :root { --primary: #1F6F9F; --bg: #F3F9FC; --card-bg: #ffffff; --text: #0B3D5C; --danger: #d32f2f; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 1rem; color: var(--primary); }
+  .nav { margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+  .nav a { color: var(--primary); font-weight: 600; text-decoration: none; }
+  .section { margin-bottom: 2rem; background: var(--card-bg); padding: 1rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); max-width: 46rem; }
+  .section-title { font-weight: 700; font-size: 1.1rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.25rem; margin-bottom: 0.5rem; }
+  .hint { font-size: 0.85rem; color: #666; margin: 0 0 0.75rem; }
+  input, select { padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 1rem; background: #fff; }
+  input[type=range] { padding: 0; }
+  .btn { border: none; padding: 0.5rem 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-light { background: #eee; color: var(--text); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .upload-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.5rem; }
+  @media (max-width: 600px) { .upload-row { grid-template-columns: 1fr; } }
+  .msg { font-size: 0.9rem; min-height: 1.2em; margin-top: 0.5rem; color: #2e7d32; overflow-wrap: anywhere; }
+  .msg.error { color: #c62828; }
+  .sound { border: 1px solid #e3e3e3; border-radius: 8px; padding: 0.75rem; margin-bottom: 0.75rem; display: grid; gap: 0.5rem; }
+  .sound-head { display: flex; gap: 0.5rem; align-items: center; }
+  .sound-head input { flex: 1; min-width: 0; font-weight: 600; }
+  .meta { font-size: 0.8rem; color: #666; }
+  .grid { display: grid; grid-template-columns: auto 1fr auto; gap: 0.4rem 0.6rem; align-items: center; font-size: 0.9rem; }
+  .grid input[type=number] { width: 6rem; }
+  .play-row, .save-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .save-row { justify-content: flex-end; }
+  .builtin { list-style: none; padding: 0; margin: 0; }
+  .builtin li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid #eee; }
+  .builtin li:last-child { border-bottom: none; }
+  .builtin .name { flex: 1; font-weight: 600; }
+  .empty { color: #666; padding: 0.5rem 0; }
+</style>
+</head>
+<body>
+<header style="margin-bottom: 0.75rem;"><a class="brand" href="/admin" aria-label="FocusFlow Sounds"><img src="/img/logo-mark.svg" alt=""><span class="brand-name">Focus<span class="flow">Flow</span></span><span class="brand-sub">Sounds</span></a></header>
+<div class="nav"><a href="/admin">&larr; Admin</a><a href="/admin/schedule">Weekly schedule</a><a href="/admin/report">Progress &amp; rewards</a></div>
+<h1>Sounds</h1>
+
+<div class="section">
+  <div class="section-title">Upload a sound</div>
+  <p class="hint">An MP3, WAV or OGG file, up to <span id="max-mb">3</span> MB. Short sounds work best: the
+    tablet plays at most 10 seconds. Then choose who hears it on the
+    <a href="/admin/schedule">schedule page</a>, as their start or done sound.</p>
+  <div class="upload-row">
+    <input type="file" id="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" aria-label="Sound file">
+    <input type="text" id="name" maxlength="40" placeholder="Name, e.g. Mum's whistle" aria-label="Sound name">
+    <button type="button" class="btn btn-primary" id="upload">Upload</button>
+  </div>
+  <div class="msg" id="upload-msg" role="status"></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Your sounds</div>
+  <p class="hint">Volume and trim apply wherever the sound plays. To trim by ear, play the whole sound and
+    tap <b>Start here</b> and <b>End here</b> at the right moments, then <b>Play clip</b> to check and
+    <b>Save</b>.</p>
+  <div id="uploaded"><div class="empty">Loading&hellip;</div></div>
+  <div class="msg" id="list-msg" role="status"></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Built-in sounds</div>
+  <ul class="builtin" id="builtin"></ul>
+</div>
+
+<script src="/js/auth.js"></script>
+<script src="/js/sounds.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const enc = encodeURIComponent;
+  let maxBytes = 3 * 1024 * 1024;
+
+  function msg(elm, text, isError) {
+    elm.textContent = text;
+    elm.className = isError ? 'msg error' : 'msg';
+  }
+  const errorText = (data, status) => (data.error || `HTTP ${status}`) +
+    (data.details && data.details.length ? ': ' + data.details.join('; ') : '');
+  const usedBy = list => (list && list.length ? `Used by ${list.join(', ')}.` : 'Not used yet.');
+
+  // --- UPLOAD ---------------------------------------------------------------
+  $('file').addEventListener('change', () => {
+    const f = $('file').files[0];
+    if (f && !$('name').value.trim()) {
+      $('name').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40);
+    }
+  });
+  $('upload').addEventListener('click', async () => {
+    const f = $('file').files[0];
+    const name = $('name').value.trim();
+    const out = $('upload-msg');
+    if (!f) { msg(out, 'Choose a sound file first.', true); return; }
+    if (!name) { msg(out, 'Give the sound a name.', true); return; }
+    if (f.size > maxBytes) {
+      msg(out, `${f.name} is ${(f.size / 1048576).toFixed(1)} MB: sounds can be up to ${maxBytes / 1048576} MB.`, true);
+      return;
+    }
+    msg(out, `Uploading ${f.name}…`, false);
+    try {
+      const res = await FocusFlowAuth.fetch(`/api/sounds?name=${enc(name)}`, { method: 'POST', body: f });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(errorText(data, res.status));
+      msg(out, `Uploaded ${data.sound.name}.`, false);
+      $('file').value = '';
+      $('name').value = '';
+      load();
+    } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
+      msg(out, 'Upload failed: ' + (err.message || 'server unreachable'), true);
+    }
+  });
+
+  // --- ONE UPLOADED SOUND -------------------------------------------------
+  let whole = null;   // {audio, card} while a whole sound plays for trimming
+  function stopWhole() {
+    if (!whole) return;
+    whole.audio.pause();
+    whole.card.querySelectorAll('.mark').forEach(b => { b.disabled = true; });
+    whole.card.querySelector('.whole').textContent = '▶ Whole';
+    whole = null;
+  }
+  const secs = v => (v === '' || v == null ? null : Math.round(Number(v) * 10) / 10);
+
+  function soundCard(s) {
+    const card = el('div', 'sound');
+    const name = el('input');
+    name.type = 'text';
+    name.maxLength = 40;
+    name.value = s.name;
+    name.setAttribute('aria-label', 'Sound name');
+    const head = el('div', 'sound-head');
+    head.append(name);
+
+    const meta = el('div', 'meta', `${usedBy(s.used_by)}`);
+    const length = el('span');
+    meta.prepend(length);
+
+    const vol = el('input');
+    vol.type = 'range'; vol.min = 0; vol.max = 100; vol.step = 5; vol.value = s.volume;
+    vol.setAttribute('aria-label', 'Volume');
+    const volText = el('span', '', `${s.volume}%`);
+    vol.addEventListener('input', () => { volText.textContent = `${vol.value}%`; });
+    const num = (value, label) => {
+      const i = el('input');
+      i.type = 'number'; i.min = 0; i.step = 0.1;
+      i.value = value == null ? '' : value;
+      i.setAttribute('aria-label', label);
+      return i;
+    };
+    const start = num(s.start, 'Start, in seconds');
+    const end = num(s.end, 'End, in seconds (empty: to the end)');
+    end.placeholder = 'end';
+    const grid = el('div', 'grid');
+    grid.append(el('span', '', 'Volume'), vol, volText,
+      el('span', '', 'Start (s)'), start, el('span', 'meta', 'from the beginning: 0'),
+      el('span', '', 'End (s)'), end, el('span', 'meta', 'empty: to the end'));
+
+    // Show how long the file is, and cap the trim inputs at that.
+    const probe = new Audio('/' + s.path);
+    probe.preload = 'metadata';
+    probe.addEventListener('loadedmetadata', () => {
+      if (!isFinite(probe.duration)) return;
+      const d = Math.round(probe.duration * 10) / 10;
+      length.textContent = `${d} s long. `;
+      start.max = end.max = d;
+    });
+
+    const btn = (cls, text, title) => {
+      const b = el('button', `btn ${cls}`, text);
+      b.type = 'button';
+      if (title) b.title = title;
+      return b;
+    };
+    const clipBtn = btn('btn-primary', '▶ Play clip', 'Play with the volume and trim above');
+    const wholeBtn = btn('btn-light whole', '▶ Whole', 'Play the whole sound, to find where to trim');
+    const startHere = btn('btn-light mark', 'Start here');
+    const endHere = btn('btn-light mark', 'End here');
+    startHere.disabled = endHere.disabled = true;
+    const playRow = el('div', 'play-row');
+    playRow.append(clipBtn, wholeBtn, startHere, endHere);
+
+    clipBtn.addEventListener('click', () => {
+      stopWhole();
+      FocusFlowSounds.play('/' + s.path,
+        { volume: vol.value / 100, start: secs(start.value) || 0, end: secs(end.value) },
+        { exclusive: true });
+    });
+    wholeBtn.addEventListener('click', () => {
+      if (whole && whole.card === card) { stopWhole(); return; }
+      stopWhole();
+      FocusFlowSounds.stop();
+      const audio = new Audio('/' + s.path);
+      audio.volume = vol.value / 100;
+      whole = { audio, card };
+      wholeBtn.textContent = '■ Stop';
+      startHere.disabled = endHere.disabled = false;
+      audio.addEventListener('ended', stopWhole);
+      audio.play().catch(stopWhole);
+    });
+    startHere.addEventListener('click', () => {
+      if (whole) start.value = secs(whole.audio.currentTime);
+    });
+    endHere.addEventListener('click', () => {
+      if (whole) end.value = secs(whole.audio.currentTime);
+    });
+
+    const save = btn('btn-primary', 'Save');
+    const del = btn('btn-danger', 'Delete');
+    const out = el('div', 'msg');
+    out.setAttribute('role', 'status');
+    const saveRow = el('div', 'save-row');
+    saveRow.append(del, save);
+
+    save.addEventListener('click', async () => {
+      const body = {
+        name: name.value.trim(),
+        volume: Number(vol.value),
+        start: secs(start.value) || 0,
+        end: secs(end.value),
+      };
+      try {
+        const res = await FocusFlowAuth.fetch(`/api/sounds/${enc(s.file)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(errorText(data, res.status));
+        msg(out, `Saved ${data.sound.name}.`, false);
+      } catch (err) {
+        if (err instanceof FocusFlowAuth.AuthError) return;
+        msg(out, 'Save failed: ' + (err.message || 'server unreachable'), true);
+      }
+    });
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete ${s.name}? This can't be undone.`)) return;
+      try {
+        const res = await FocusFlowAuth.fetch(`/api/sounds/${enc(s.file)}/delete`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(errorText(data, res.status));
+        msg($('list-msg'), `Deleted ${s.name}.`, false);
+        stopWhole();
+        load();
+      } catch (err) {
+        if (err instanceof FocusFlowAuth.AuthError) return;
+        msg(out, err.message || 'Delete failed: server unreachable', true);
+      }
+    });
+
+    card.append(head, meta, grid, playRow, saveRow, out);
+    return card;
+  }
+
+  // --- LOADING --------------------------------------------------------------
+  async function load() {
+    try {
+      const res = await FocusFlowAuth.fetch('/api/sounds');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      maxBytes = data.max_bytes || maxBytes;
+      $('max-mb').textContent = String(Math.round(maxBytes / 1048576));
+      $('uploaded').replaceChildren(...(data.uploaded.length ? data.uploaded.map(soundCard)
+        : [el('div', 'empty', 'No sounds uploaded yet.')]));
+      $('builtin').replaceChildren(...data.builtin.map(b => {
+        const li = el('li');
+        const play = el('button', 'btn btn-light', '▶');
+        play.type = 'button';
+        play.setAttribute('aria-label', `Play ${b.name}`);
+        play.addEventListener('click', () => {
+          stopWhole();
+          FocusFlowSounds.play('/' + b.path, null, { exclusive: true });
+        });
+        li.append(play, el('span', 'name', b.name), el('span', 'meta', usedBy(b.used_by)));
+        return li;
+      }));
+    } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
+      $('uploaded').replaceChildren(el('div', 'empty', 'Error loading the sounds.'));
+    }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

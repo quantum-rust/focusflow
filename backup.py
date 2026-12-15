@@ -2,10 +2,16 @@
 FocusFlow Backup Module
 Backs up and restores FocusFlow's data as one .zip file:
 
-  manifest.json   format version and when the backup was made
-  schedule.json   the schedule, as saved
-  history.db      the reward history (a consistent SQLite copy)
-  settings.json   settings kept in Redis (who is muted)
+  manifest.json        format version, when it was made, the active schedule
+  schedules/<name>.json  every schedule, as saved
+  sounds/sounds.json   uploaded sounds' names, volume and trim
+  sounds/<file>        the uploaded sound files
+  history.db           the reward history (a consistent SQLite copy)
+  settings.json        settings kept in Redis (who is muted)
+
+Backups from before named schedules (format 1) have one schedule.json and
+no sounds: restoring one makes it the only schedule, called "Main", and
+leaves the uploaded sounds as they are.
 
 Task flags and done sets aren't included: they only apply to the day they
 were made.
@@ -22,11 +28,14 @@ from datetime import datetime, timezone
 from typing import Any
 
 import history
-from config import DEFAULT_SCHEDULE_FILE, logger
-from state import MUTED_KEY, redis_client, write_schedule_atomic
+import schedules
+import sounds
+from config import DATA_DIR, MIGRATED_SCHEDULE_NAME, logger
+from state import MUTED_KEY, redis_client
 from validation import validate_schedule
 
-FORMAT = 1
+FORMAT = 2
+_READABLE_FORMATS = (1, 2)
 _MAX_MEMBER_BYTES = 50 * 1024 * 1024   # refuse anything bigger once unpacked
 _KEEP_PRE_RESTORE = 5                  # safety copies kept in the data folder
 
@@ -40,23 +49,29 @@ class RestoreError(ValueError):
 
 
 def _data_dir() -> str:
-    return os.path.dirname(os.path.abspath(DEFAULT_SCHEDULE_FILE))
+    return DATA_DIR
 
 
 def create_backup() -> bytes:
     """Everything worth keeping, as the bytes of a .zip file."""
-    with open(DEFAULT_SCHEDULE_FILE, "rb") as fh:
-        schedule = fh.read()
     manifest = {
         "app": "FocusFlow",
         "format": FORMAT,
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "active": schedules.active_name(),
     }
     settings = {"muted": sorted(redis_client.smembers(MUTED_KEY))}
+    sound_meta, sound_files = sounds.snapshot()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
-        z.writestr("schedule.json", schedule)
+        for name in schedules.list_names():
+            with open(os.path.join(schedules.SCHEDULES_DIR, name + ".json"), "rb") as fh:
+                z.writestr(f"schedules/{name}.json", fh.read())
+        z.writestr("sounds/sounds.json", json.dumps({"sounds": sound_meta}, indent=2))
+        for f, data in sound_files.items():
+            # Sound files are already compressed.
+            z.writestr(f"sounds/{f}", data, compress_type=zipfile.ZIP_STORED)
         z.writestr("history.db", history.snapshot_bytes())
         z.writestr("settings.json", json.dumps(settings, indent=2))
     return buf.getvalue()
@@ -90,18 +105,65 @@ def restore_backup(data: bytes) -> dict[str, Any]:
             raise RestoreError("This isn't a FocusFlow backup (unreadable manifest).") from None
         if not isinstance(manifest, dict) or manifest.get("app") != "FocusFlow":
             raise RestoreError("This isn't a FocusFlow backup.")
-        if manifest.get("format") != FORMAT:
+        fmt = manifest.get("format")
+        if fmt not in _READABLE_FORMATS:
             raise RestoreError(
                 f"This backup's format ({manifest.get('format')!r}) isn't supported "
                 f"by this version of FocusFlow.")
 
-        try:
-            schedule = json.loads(_read(z, "schedule.json"))
-        except ValueError:
-            raise RestoreError("The schedule in the backup isn't valid JSON.") from None
-        errors = validate_schedule(schedule)
-        if errors:
-            raise RestoreError("The schedule in the backup doesn't pass validation.", errors)
+        # Uploaded sounds first: the schedules may use them.
+        sound_meta: dict[str, Any] | None = None
+        sound_files: dict[str, bytes] = {}
+        if fmt >= 2:
+            try:
+                raw = json.loads(_read(z, "sounds/sounds.json")).get("sounds", {})
+            except (ValueError, AttributeError):
+                raise RestoreError("The sound list in the backup isn't valid.") from None
+            sound_meta = {}
+            for f, m in (raw.items() if isinstance(raw, dict) else []):
+                data_ = _read(z, f"sounds/{f}", required=False) if sounds.FILE_RE.match(str(f)) else None
+                if data_ is None or not isinstance(m, dict) or len(data_) > sounds.MAX_BYTES \
+                        or sounds.sniff(data_[:16]) != f.rsplit(".", 1)[1]:
+                    raise RestoreError(f"The sound {f!r} in the backup is missing or damaged.")
+                problems = sounds.check_settings(
+                    {k: m.get(k) for k in ("name", "volume", "start", "end") if k in m})
+                if problems:
+                    raise RestoreError(f"The sound {f!r} in the backup has invalid settings.",
+                                       problems)
+                sound_meta[f], sound_files[f] = m, data_
+        media = ({sounds.UPLOAD_PREFIX + f for f in sound_meta} if sound_meta is not None
+                 else sounds.known_paths())
+
+        # The schedules.
+        found: dict[str, Any] = {}
+        if fmt == 1:
+            members = {MIGRATED_SCHEDULE_NAME: "schedule.json"}
+            active = MIGRATED_SCHEDULE_NAME
+        else:
+            members = {}
+            for member in z.namelist():
+                if member.startswith("schedules/") and member.endswith(".json"):
+                    name = member[len("schedules/"):-len(".json")]
+                    if not schedules.valid_name(name):
+                        raise RestoreError(f"The backup has a schedule with an invalid name "
+                                           f"({name!r}).")
+                    if any(n.casefold() == name.casefold() for n in members):
+                        raise RestoreError(f"The backup has two schedules called {name!r}.")
+                    members[name] = member
+            if not members:
+                raise RestoreError("This isn't a FocusFlow backup: it has no schedules.")
+            active = next((n for n in members
+                           if n.casefold() == str(manifest.get("active", "")).casefold()),
+                          sorted(members, key=str.casefold)[0])
+        for name, member in members.items():
+            try:
+                found[name] = json.loads(_read(z, member))
+            except ValueError:
+                raise RestoreError(f"The schedule {name} in the backup isn't valid JSON.") from None
+            errors = validate_schedule(found[name], media)
+            if errors:
+                raise RestoreError(f"The schedule {name} in the backup doesn't pass "
+                                   "validation.", errors)
 
         settings_raw = _read(z, "settings.json", required=False)
         muted: list[str] = []
@@ -142,7 +204,9 @@ def restore_backup(data: bytes) -> dict[str, Any]:
     for old in sorted(glob.glob(os.path.join(_data_dir(), "pre-restore-*.zip")))[:-_KEEP_PRE_RESTORE]:
         os.remove(old)
 
-    write_schedule_atomic(schedule)
+    if sound_meta is not None:
+        sounds.replace_all(sound_meta, sound_files)
+    schedules.replace_all(found, active)
     if tmp_db:
         history.replace_database(tmp_db)
     pipe = redis_client.pipeline()
@@ -151,12 +215,16 @@ def restore_backup(data: bytes) -> dict[str, Any]:
         pipe.sadd(MUTED_KEY, *muted)
     pipe.execute()
 
-    people = schedule.get("schedules", {})
-    logger.info("Restored a backup from %s (%d people); previous data kept in %s.",
-                manifest.get("created"), len(people), safety)
+    people = found[active].get("schedules", {})
+    logger.info("Restored a backup from %s (%d schedules, %d sounds); previous data "
+                "kept in %s.", manifest.get("created"), len(found),
+                len(sound_files), safety)
     return {
         "created": manifest.get("created"),
         "people": len(people),
+        "schedules": len(found),
+        "active": active,
+        "sounds": len(sound_files) if sound_meta is not None else None,
         "history": history_bytes is not None,
         "safety_copy": os.path.basename(safety),
     }

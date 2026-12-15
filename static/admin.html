@@ -52,9 +52,15 @@
 </head>
 <body>
 <header style="margin-bottom: 1rem;"><h1 style="margin: 0;"><a class="brand" href="/admin" aria-label="FocusFlow Admin"><img src="/img/logo-mark.svg" alt=""><span class="brand-name">Focus<span class="flow">Flow</span></span><span class="brand-sub">Admin</span></a></h1></header>
-<div class="nav"><a href="/admin/schedule">Weekly schedule &amp; tasks &rarr;</a> <a href="/admin/report">Progress &amp; rewards &rarr;</a></div>
+<div class="nav"><a href="/admin/schedule">Weekly schedule &amp; tasks &rarr;</a> <a href="/admin/report">Progress &amp; rewards &rarr;</a> <a href="/admin/sounds">Sounds &rarr;</a></div>
 <div id="loading">Loading tasks...</div>
 <div id="admin-panel" style="display:none;">
+  <div class="section">
+    <div class="section-title">Schedule</div>
+    <label for="active-sel" style="font-size:0.9rem;color:#555;">Showing on the tablet</label>
+    <select id="active-sel"></select>
+    <div class="backup-msg" id="active-msg" role="status"></div>
+  </div>
   <div class="section">
     <div class="section-title">Household Timezone</div>
       <div class="form-row" style="grid-template-columns: 2fr 1fr;">
@@ -84,9 +90,9 @@
   </div>
   <div class="section">
     <div class="section-title">Backup</div>
-    <p style="font-size:0.9rem;color:#555;margin:0 0 0.75rem;">One file with the schedule, the reward
-      history and mute settings. Restoring replaces all three; the current data is kept as a copy on
-      the Pi first.</p>
+    <p style="font-size:0.9rem;color:#555;margin:0 0 0.75rem;">One file with every schedule, the uploaded
+      sounds, the reward history and mute settings. Restoring replaces all of them; the current data is
+      kept as a copy on the Pi first.</p>
     <div class="backup-row">
       <button type="button" class="btn btn-success" id="backup-btn">Download backup</button>
       <button type="button" class="btn btn-outline" id="restore-btn">Restore from backup&hellip;</button>
@@ -106,7 +112,48 @@
   const elActiveTasks = document.getElementById('active-tasks');
   const elMuteControls = document.getElementById('mute-controls');
 
+  // --- WHICH SCHEDULE THE TABLET SHOWS ---
+  const elActiveSel = document.getElementById('active-sel');
+  const elActiveMsg = document.getElementById('active-msg');
+  async function loadSchedules() {
+    try {
+      const res = await FocusFlowAuth.fetch('/api/schedules');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (document.activeElement === elActiveSel) return;   // don't change it under the user
+      elActiveSel.replaceChildren(...data.schedules.map(x => {
+        const o = document.createElement('option');
+        o.value = x.name;
+        o.textContent = x.name;
+        return o;
+      }));
+      elActiveSel.value = data.active;
+    } catch (e) { /* shown again on the next poll */ }
+  }
+  elActiveSel.addEventListener('change', async () => {
+    const name = elActiveSel.value;
+    elActiveMsg.className = 'backup-msg';
+    elActiveMsg.textContent = `Switching to ${name}\u2026`;
+    try {
+      const res = await FocusFlowAuth.fetch('/api/schedules/active', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      elActiveMsg.textContent = `The tablet now shows ${data.active}.`;
+      elActiveSel.blur();
+      loadState();
+    } catch (err) {
+      elActiveMsg.className = 'backup-msg error';
+      elActiveMsg.textContent = 'Switching failed: ' + (err.message || 'server unreachable');
+    }
+    loadSchedules();
+  });
+
   async function loadState() {
+    loadSchedules();
     try {
       const res = await FocusFlowAuth.fetch('/api/state');
       const data = await res.json();
@@ -394,7 +441,10 @@
           (body.details && body.details.length ? ' ' + body.details.join('; ') : ''));
       }
       const made = body.created ? new Date(body.created).toLocaleString() : 'an unknown date';
-      backupMsg(`Restored the backup from ${made} (${body.people} people). ` +
+      const n = body.schedules || 1;
+      backupMsg(`Restored the backup from ${made}: ${n} schedule${n === 1 ? '' : 's'}, ` +
+                `${body.active} showing on the tablet with ${body.people} people` +
+                (body.sounds == null ? '' : `, and ${body.sounds} uploaded sound${body.sounds === 1 ? '' : 's'}`) + '. ' +
                 `The previous data was saved on the Pi as ${body.safety_copy}.`, false);
       loadState();
       loadTimezone();

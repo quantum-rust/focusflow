@@ -26,7 +26,7 @@ from config import (
     DUMMY_API_KEY,
     REWARD_DAY_THRESHOLD,
     DONE_SET_EXPIRY_SECONDS,
-    DEFAULT_SCHEDULE_FILE,
+    DATA_DIR,
     LOCAL_TZ,
     REDIS_HOST,
     REDIS_PORT,
@@ -35,6 +35,8 @@ from config import (
 )
 import backup
 import history
+import schedules
+import sounds
 import tokens
 from state import (
     clear_task_flag,
@@ -50,7 +52,6 @@ from state import (
     schedule_cache,
     set_person_muted,
     tasks_for_day,
-    write_schedule_atomic,
 )
 from validation import validate_person_settings, validate_safe_name, validate_schedule
 
@@ -65,6 +66,16 @@ try:
     )
 except Exception:
     logger.critical("Failed to connect to Redis. Exiting.")
+    raise SystemExit(1)
+
+# Named schedules: move a schedule.json from before them into place.
+try:
+    schedules.migrate()
+except OSError as exc:
+    logger.critical(
+        "Can't set up the schedules folder %s (%s). The data folder must be "
+        "writable by the server's user (uid %d); in Docker, check FOCUSFLOW_UID "
+        "and the owner of ./data.", schedules.SCHEDULES_DIR, exc, os.getuid())
     raise SystemExit(1)
 
 # --- FLASK APP -----------------------------------------------------------
@@ -166,60 +177,158 @@ def admin_report() -> Response:
 def admin_schedule() -> Response:
     return send_from_directory("static", "schedule.html")
 
+@app.route("/admin/sounds")
+def admin_sounds() -> Response:
+    return send_from_directory("static", "sounds.html")
+
+@app.route("/media/<path:file>")
+def media(file: str) -> Response:
+    """An uploaded sound. Open like the pages and static sounds, since the
+    tablet plays it with an <audio> element, which can't send a key."""
+    path = sounds.file_path(file)
+    if not path:
+        return jsonify({"error": "No such sound"}), 404
+    return send_from_directory(sounds.SOUNDS_DIR, file,
+                               mimetype=sounds.MIMETYPES[file.rsplit(".", 1)[1]])
+
+def _no_store(resp: Response) -> Response:
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
+@app.errorhandler(schedules.ScheduleError)
+def _schedule_error(exc: schedules.ScheduleError) -> Response:
+    return jsonify({"error": str(exc)}), exc.status
+
+@app.errorhandler(sounds.SoundError)
+def _sound_error(exc: sounds.SoundError) -> Response:
+    return jsonify({"error": str(exc), "details": exc.details}), exc.status
+
 @app.route("/api/schedule")
 def get_schedule() -> Response:
+    """A schedule: ?name=<schedule>, or the active one. ?download=1 sends it
+    as a .json file."""
+    name = schedules.resolve(request.args.get("name"))
     try:
-        with open(DEFAULT_SCHEDULE_FILE, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        resp = jsonify(data)
-        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-        resp.headers["Pragma"] = "no-cache"
-        resp.headers["Expires"] = "0"
-        return resp
-    except FileNotFoundError:
-        logger.warning("Schedule file not found.")
-        return jsonify({"error": "Schedule file not found"}), 404
+        data = schedules.read(name)
     except (json.JSONDecodeError, OSError) as exc:
-        logger.error("Failed to read schedule: %s", exc)
+        logger.error("Failed to read schedule %s: %s", name, exc)
         return jsonify({"error": "Failed to read schedule"}), 500
+    resp = _no_store(jsonify(data))
+    resp.headers["X-Schedule-Name"] = name
+    if request.args.get("download"):
+        resp.headers["Content-Disposition"] = f'attachment; filename="{name}.json"'
+    return resp
 
 @app.route("/api/schedule", methods=["POST"])
 def save_schedule() -> Response:
+    """Replace a schedule (?name=<schedule>, or the active one)."""
+    new_schedule = request.get_json(silent=True)
+    if not new_schedule:
+        return jsonify({"error": "No JSON data provided"}), 400
+    errors = validate_schedule(new_schedule)
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
     try:
-        new_schedule = request.get_json()
-        if not new_schedule:
-            return jsonify({"error": "No JSON data provided"}), 400
-
-        errors = validate_schedule(new_schedule)
-        if errors:
-            return jsonify(
-                {"error": "Validation failed", "details": errors},
-            ), 400
-
-        with _schedule_write_lock:
-            write_schedule_atomic(new_schedule)
-        logger.info("Schedule saved successfully.")
-        return jsonify({"success": True, "message": "Schedule saved"})
+        with schedules.lock:
+            name = schedules.resolve(request.args.get("name"))
+            schedules.write(name, new_schedule)
     except (OSError, TypeError) as exc:
         logger.error("Failed to save schedule: %s", exc)
         return jsonify({"error": "Failed to save schedule"}), 500
+    logger.info("Schedule %s saved.", name)
+    return jsonify({"success": True, "message": "Schedule saved", "name": name})
 
-# Serialises schedule writes, so a settings change (read, change, write)
-# can't interleave with another save.
-_schedule_write_lock = threading.Lock()
+@app.route("/api/schedules")
+def list_schedules() -> Response:
+    """Every schedule, with how many people and tasks it has, and which one
+    the tablet shows."""
+    out = []
+    for name, data in schedules.all_schedules().items():
+        people = data.get("schedules", {}) if isinstance(data, dict) else {}
+        people = people if isinstance(people, dict) else {}
+        out.append({
+            "name": name,
+            "people": sum(1 for p in people if not is_everyone(p)),
+            "tasks": sum(len(c.get("tasks", [])) for c in people.values() if isinstance(c, dict)),
+        })
+    return _no_store(jsonify({"active": schedules.active_name(), "schedules": out,
+                              "name_rule": schedules.NAME_RULE_TEXT}))
+
+@app.route("/api/schedules", methods=["POST"])
+def create_schedule() -> Response:
+    """Add a schedule: {"name", and "copy_from": <schedule> to start from a
+    copy, or "data": <schedule> to import one; otherwise it starts empty,
+    with the active schedule's timezone}."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "No JSON data provided"}), 400
+    name = body.get("name")
+    with schedules.lock:
+        if body.get("copy_from"):
+            data = schedules.read(schedules.resolve(body["copy_from"]))
+        elif "data" in body:
+            data = body["data"]
+            errors = validate_schedule(data)
+            if errors:
+                return jsonify({"error": "That file isn't a schedule FocusFlow can use.",
+                                "details": errors}), 400
+        else:
+            data = {"schedules": {}}
+            try:
+                tz = schedules.read(schedules.resolve(None)).get("timezone")
+                if tz:
+                    data = {"timezone": tz, "schedules": {}}
+            except (schedules.ScheduleError, OSError, ValueError):
+                pass
+        schedules.create(name, data)
+    return jsonify({"success": True, "name": name}), 201
+
+@app.route("/api/schedules/active", methods=["POST"])
+def set_active_schedule() -> Response:
+    """Show another schedule on the tablet: {"name": <schedule>}."""
+    body = request.get_json(silent=True) or {}
+    name = body.get("name")
+    if not isinstance(name, str) or not name:
+        return jsonify({"error": "Missing name"}), 400
+    with schedules.lock:
+        name = schedules.set_active(name)
+    return jsonify({"success": True, "active": name})
+
+@app.route("/api/schedules/rename", methods=["POST"])
+def rename_schedule() -> Response:
+    """{"name": <schedule>, "new_name": <name>}."""
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("name"), str) or not body["name"]:
+        return jsonify({"error": "Missing name"}), 400
+    with schedules.lock:
+        new = schedules.rename(body["name"], body.get("new_name"))
+    return jsonify({"success": True, "name": new, "active": schedules.active_name()})
+
+@app.route("/api/schedules/delete", methods=["POST"])
+def delete_schedule() -> Response:
+    """{"name": <schedule>}. The active schedule can't be deleted."""
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("name"), str) or not body["name"]:
+        return jsonify({"error": "Missing name"}), 400
+    with schedules.lock:
+        schedules.delete(body["name"])
+    return jsonify({"success": True})
 
 @app.route("/api/assignee", methods=["POST"])
 def update_assignee() -> Response:
-    """Change one person's display settings (color, color_deficiency,
-    sight) and nothing else. Only those settings are checked: the person's
-    tasks, and everyone else's, are left as they are."""
+    """Change one person's settings (color, color_deficiency, sight,
+    reward_percent, sound, complete_sound) and nothing else, in the schedule
+    given as "schedule" (default: the active one). Only those settings are
+    checked: the person's tasks, and everyone else's, are left as they are."""
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify({"error": "No JSON data provided"}), 400
     person = body.get("person")
     if not isinstance(person, str) or not person:
         return jsonify({"error": "Missing person"}), 400
-    settings = {k: v for k, v in body.items() if k != "person"}
+    settings = {k: v for k, v in body.items() if k not in ("person", "schedule")}
     if not settings:
         return jsonify({"error": "No settings to change"}), 400
     errors = validate_person_settings(person, settings)
@@ -230,11 +339,11 @@ def update_assignee() -> Response:
         return jsonify({"error": "Validation failed", "details": errors}), 400
 
     try:
-        with _schedule_write_lock:
-            with open(DEFAULT_SCHEDULE_FILE, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-            schedules = data.get("schedules") if isinstance(data, dict) else None
-            cfg = schedules.get(person) if isinstance(schedules, dict) else None
+        with schedules.lock:
+            name = schedules.resolve(body.get("schedule"))
+            data = schedules.read(name)
+            people = data.get("schedules") if isinstance(data, dict) else None
+            cfg = people.get(person) if isinstance(people, dict) else None
             if not isinstance(cfg, dict):
                 return jsonify({"error": "No such person"}), 404
             for key, value in settings.items():
@@ -242,14 +351,67 @@ def update_assignee() -> Response:
                     cfg.pop(key, None)
                 else:
                     cfg[key] = value
-            write_schedule_atomic(data)
+            schedules.write(name, data)
     except (OSError, json.JSONDecodeError) as exc:
         logger.error("Failed to update person settings: %s", exc)
         return jsonify({"error": "Failed to save schedule"}), 500
 
-    logger.info("Updated %s for %s.", ", ".join(sorted(settings)), person)
-    return jsonify({"success": True, "person": person,
+    logger.info("Updated %s for %s in %s.", ", ".join(sorted(settings)), person, name)
+    return jsonify({"success": True, "person": person, "schedule": name,
                     **{k: cfg.get(k) for k in settings}})
+
+def _sound_users() -> dict[str, list[str]]:
+    """Who uses each sound: path -> ["Sam (School, start)", ...]."""
+    users: dict[str, list[str]] = {}
+    for sched_name, data in schedules.all_schedules().items():
+        people = data.get("schedules", {}) if isinstance(data, dict) else {}
+        for person, cfg in (people.items() if isinstance(people, dict) else []):
+            if not isinstance(cfg, dict):
+                continue
+            for field, label in (("sound", "start"), ("complete_sound", "done")):
+                path = cfg.get(field)
+                if isinstance(path, str):
+                    users.setdefault(path, []).append(
+                        f"{person.replace('_', ' ')} ({sched_name}, {label})")
+    return users
+
+@app.route("/api/sounds")
+def list_sounds() -> Response:
+    """The built-in and uploaded sounds, with who uses each."""
+    users = _sound_users()
+    return _no_store(jsonify({
+        "builtin": [{**b, "used_by": users.get(b["path"], [])} for b in sounds.builtin()],
+        "uploaded": [{**u, "used_by": users.get(u["path"], [])} for u in sounds.uploaded()],
+        "max_bytes": sounds.MAX_BYTES,
+    }))
+
+@app.route("/api/sounds", methods=["POST"])
+def upload_sound() -> Response:
+    """Upload a sound: the file is the request body, ?name=<name>."""
+    name = (request.args.get("name") or "").strip()
+    entry = sounds.add(request.get_data(cache=False), name)
+    return jsonify({"success": True, "sound": entry}), 201
+
+@app.route("/api/sounds/<file>", methods=["POST"])
+def update_sound(file: str) -> Response:
+    """Change an uploaded sound's name, volume or trim:
+    {"name", "volume": 0-100, "start": seconds, "end": seconds or null}."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not body:
+        return jsonify({"error": "No settings to change"}), 400
+    return jsonify({"success": True, "sound": sounds.update(file, body)})
+
+@app.route("/api/sounds/<file>/delete", methods=["POST"])
+def delete_sound(file: str) -> Response:
+    """Delete an uploaded sound, unless someone's schedule still uses it."""
+    with schedules.lock:
+        users = _sound_users().get(sounds.UPLOAD_PREFIX + file, [])
+        if users:
+            return jsonify({"error": "That sound is still in use. Choose another sound "
+                                     "for these first: " + "; ".join(users) + ".",
+                            "used_by": users}), 409
+        sounds.remove(file)
+    return jsonify({"success": True})
 
 @app.route("/api/time")
 def get_time() -> Response:
@@ -303,6 +465,10 @@ def get_state() -> Response:
                     _history_error_logged = time.monotonic()
                     logger.exception("Progress history unavailable (check %s "
                                      "is writable)", history.HISTORY_FILE)
+            # Uploaded sounds' volume and trim, for the tablet.
+            person_state["sound_clip"] = sounds.clip_for(person_state.get("sound"))
+            person_state["complete_sound_clip"] = sounds.clip_for(
+                person_state.get("complete_sound"))
             result.append(person_state)
         except Exception:
             logger.exception(
@@ -487,7 +653,7 @@ def restore_from_backup() -> Response:
     if not data:
         return jsonify({"error": "No backup file sent"}), 400
     try:
-        with _schedule_write_lock:
+        with schedules.lock, sounds.lock:
             result = backup.restore_backup(data)
     except backup.RestoreError as exc:
         return jsonify({"error": str(exc), "details": exc.details}), 400
@@ -525,24 +691,10 @@ def favicon() -> Response:
     return "", 204
 
 if __name__ == "__main__":
-    if not os.path.exists(DEFAULT_SCHEDULE_FILE):
-        try:
-            with open(DEFAULT_SCHEDULE_FILE, "w", encoding="utf-8") as fh:
-                json.dump({"schedules": {}}, fh)
-        except OSError as exc:
-            logger.critical(
-                "Cannot create %s (%s). The folder must exist and be "
-                "writable by the server's user (uid %d); in Docker, check "
-                "FOCUSFLOW_UID and the owner of ./data.",
-                DEFAULT_SCHEDULE_FILE, exc, os.getuid(),
-            )
-            raise SystemExit(1)
-    elif not os.access(os.path.dirname(os.path.abspath(DEFAULT_SCHEDULE_FILE)), os.W_OK):
+    if not os.access(DATA_DIR, os.W_OK):
         logger.warning(
-            "The folder holding %s isn't writable by uid %d, so saves from "
-            "the admin page will fail.",
-            DEFAULT_SCHEDULE_FILE, os.getuid(),
-        )
+            "The data folder %s isn't writable by uid %d, so saves from the "
+            "admin pages will fail.", DATA_DIR, os.getuid())
 
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
 

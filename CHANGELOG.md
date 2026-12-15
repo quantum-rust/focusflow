@@ -9,6 +9,20 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+- **Schedules you can switch between,** such as School and Holiday. Each is
+  complete on its own (tasks and every person's settings), stored as
+  `data/schedules/<name>.json`. **Showing on the tablet** on the admin and
+  weekly schedule pages picks the one the tablet shows; the schedule page can
+  edit any of them, and has New, Copy, Rename, Delete, Download .json and
+  Import .json. On first start the server moves `data/schedule.json` in as
+  the `Main` schedule.
+- **Your own sounds.** A new Sounds page uploads MP3, WAV or OGG files (up to
+  3 MB), and sets each one's name, volume and trim (start and end, typed or
+  marked while listening). The weekly schedule page chooses each person's
+  start and done sounds from the built-in and uploaded ones, with a play
+  button. A sound in use can't be deleted. New endpoints: `/api/schedules`,
+  `/api/sounds` and `/media/<file>`; `/api/assignee` also takes `sound`,
+  `complete_sound` and `schedule`.
 - **Project website** in `site/`, published with GitHub Pages from the public
   repository quantum-rust/focusflow-site at
   https://quantum-rust.github.io/focusflow-site/: what FocusFlow
@@ -115,6 +129,9 @@ versions may contain breaking changes).
   only them. Tasks are left exactly as they are.
 
 ### Changed
+- **Backups hold every schedule and the uploaded sounds** (format 2).
+  Backups from before still restore, as a single `Main` schedule.
+- `/api/schedule` takes `?name=` (default: the active schedule).
 - **Person and task names may use more characters**: letters and numbers in
   any language, emoji, spaces and `. , ' & ! ? ( ) + / # _ -`, up to 40
   characters. Before, only A–Z, 0–9, space, `_` and `-` were allowed. Characters

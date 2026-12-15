@@ -98,16 +98,56 @@
   .presets, .actions { display: flex; gap: 0.5rem; }
   .btn { border: none; padding: 0.5rem 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
   .btn-light { background: #eee; color: var(--text); flex: 1; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
   .btn-primary { background: var(--primary); color: white; flex: 2; }
   .btn-danger { background: var(--danger); color: white; flex: 1; }
   .btn-add { background: var(--primary); color: white; font-size: 0.85rem; padding: 0.35rem 0.75rem; }
   .form-msg { font-size: 0.9rem; min-height: 1.2em; color: #c62828; }
+
+  /* Schedules: which one the tablet shows, and which one is being edited. */
+  .sched-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; }
+  @media (max-width: 600px) { .sched-pickers { grid-template-columns: 1fr; } }
+  .sched-pickers label { font-size: 0.8rem; color: #666; display: grid; gap: 0.2rem; }
+  .sched-pickers select { font-size: 1rem; }
+  .sched-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+  .sched-actions .btn { flex: none; }
+  .editing-note { font-size: 0.85rem; color: #b26a00; margin: 0.5rem 0 0; }
+
+  /* Sounds per assignee */
+  .person-sounds { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; font-size: 0.85rem; }
+  .sound-pick { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .sound-pick select { width: auto; max-width: 12rem; font-size: 0.85rem; padding: 0.3rem; }
+  .play-btn { border: 1px solid #ccc; background: #fff; border-radius: 4px; width: 2rem; height: 1.9rem; cursor: pointer; font-size: 0.8rem; }
+  .play-btn:disabled { opacity: 0.4; cursor: default; }
 </style>
 </head>
 <body>
 <header style="margin-bottom: 0.75rem;"><a class="brand" href="/admin" aria-label="FocusFlow Schedule"><img src="/img/logo-mark.svg" alt=""><span class="brand-name">Focus<span class="flow">Flow</span></span><span class="brand-sub">Schedule</span></a></header>
-<div class="nav"><a href="/admin">&larr; Admin</a><a href="/admin/report">Progress &amp; rewards</a></div>
+<div class="nav"><a href="/admin">&larr; Admin</a><a href="/admin/report">Progress &amp; rewards</a><a href="/admin/sounds">Sounds</a></div>
 <h1>Weekly Schedule</h1>
+
+<div class="section">
+  <div class="section-head">
+    <div class="section-title">Schedules</div>
+  </div>
+  <p class="hint">Each schedule, such as School or Holiday, has its own tasks and its own settings for each
+    person. The tablet shows one of them; you can edit any of them.</p>
+  <div class="sched-pickers">
+    <label>Showing on the tablet <select id="active-sel" aria-label="Schedule showing on the tablet"></select></label>
+    <label>Editing <select id="edit-sel" aria-label="Schedule to edit"></select></label>
+  </div>
+  <p class="editing-note" id="editing-note" hidden></p>
+  <div class="sched-actions">
+    <button type="button" class="btn btn-light" id="sched-new">New&hellip;</button>
+    <button type="button" class="btn btn-light" id="sched-copy">Copy&hellip;</button>
+    <button type="button" class="btn btn-light" id="sched-rename">Rename&hellip;</button>
+    <button type="button" class="btn btn-light" id="sched-delete">Delete</button>
+    <button type="button" class="btn btn-light" id="sched-download">Download .json</button>
+    <button type="button" class="btn btn-light" id="sched-import">Import .json&hellip;</button>
+    <input type="file" id="sched-file" accept=".json,application/json" hidden>
+  </div>
+  <div id="sched-msg" class="page-msg" role="status"></div>
+</div>
 
 <div class="section">
   <div class="section-head">
@@ -122,13 +162,14 @@
 
 <div class="section">
   <div class="section-head">
-    <div class="section-title">Assignee Colours &amp; Sight</div>
+    <div class="section-title">Assignee Colours, Sight &amp; Sounds</div>
   </div>
   <p class="hint">Tap a colour to change it. It's used for the person's task cards, here and on the tablet.
     If a person has a colour deficiency, choose their type of colour vision: the palette then marks colours
     they may confuse, can show itself as they see it, and the tablet adds stripes and a TIME'S UP
     label to their overdue tasks. For a person with low vision or no sight, the tablet speaks their
-    tasks aloud, and tapping their part of the screen repeats them.</p>
+    tasks aloud, and tapping their part of the screen repeats them. The sounds play on the tablet when
+    one of their tasks starts and when it's done; <a href="/admin/sounds">upload and adjust sounds</a>.</p>
   <ul class="people" id="people"><li class="empty">Loading...</li></ul>
   <div id="colour-msg" class="page-msg" role="status"></div>
 </div>
@@ -182,6 +223,7 @@
 </div>
 
 <script src="/js/auth.js"></script>
+<script src="/js/sounds.js"></script>
 <script>
 (function () {
   'use strict';
@@ -380,6 +422,12 @@
   let serverOffsetMs = 0;
   let serverTz = null;
   let current = { schedules: {} };  // schedule as last loaded
+  // The schedule being edited (null until known: then the active one), and
+  // the list of schedules and sounds as last loaded.
+  let editingName = new URLSearchParams(location.search).get('schedule');
+  let schedList = { active: null, schedules: [], name_rule: '' };
+  let soundLib = { builtin: [], uploaded: [] };
+  const enc = encodeURIComponent;
   let editing = null;  // {person, task, start} of the task being edited; null when adding
   let anchor = null;   // what was clicked to open the editor
 
@@ -606,8 +654,14 @@
 
   // --- SAVING -------------------------------------------------------------
   async function loadSchedule() {
-    const res = await FocusFlowAuth.fetch('/api/schedule');
+    const res = await FocusFlowAuth.fetch('/api/schedule' + (editingName ? `?name=${enc(editingName)}` : ''));
+    if (res.status === 404 && editingName) {
+      // Renamed or deleted elsewhere: go back to the one on the tablet.
+      editingName = null;
+      return loadSchedule();
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    editingName = res.headers.get('X-Schedule-Name') || editingName;
     const sched = await res.json();
     sched.schedules = sched.schedules || {};
     return sched;
@@ -623,7 +677,7 @@
   }
 
   async function postSchedule(sched) {
-    const post = await FocusFlowAuth.fetch('/api/schedule', {
+    const post = await FocusFlowAuth.fetch(`/api/schedule?name=${enc(editingName)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(sched),
@@ -897,7 +951,7 @@
       sight.addEventListener('change', () =>
         saveSetting(person, { sight: sight.value || null }));
 
-      li.append(btn, info, vision, sight);
+      li.append(btn, info, vision, sight, soundPickers(person, cfg));
       return li;
     }));
   }
@@ -916,7 +970,7 @@
       const res = await FocusFlowAuth.fetch('/api/assignee', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ person, ...changes }),
+        body: JSON.stringify({ person, schedule: editingName, ...changes }),
       });
       if (res.status === 404) {
         colourMsg(`${displayName(person)} was removed elsewhere. The page has been reloaded.`, true);
@@ -930,6 +984,8 @@
       colourMsg('color' in changes
         ? `Saved ${colourName(changes.color)} for ${displayName(person)}.`
         : 'sight' in changes ? `Saved sight for ${displayName(person)}.`
+        : 'sound' in changes ? `Saved the start sound for ${displayName(person)}.`
+        : 'complete_sound' in changes ? `Saved the done sound for ${displayName(person)}.`
         : `Saved colour vision for ${displayName(person)}.`, false);
       await refresh();
     } catch (err) {
@@ -939,9 +995,217 @@
     }
   }
 
+  // --- SOUNDS PER ASSIGNEE ------------------------------------------------
+  const soundName = path => {
+    const all = [...soundLib.builtin, ...soundLib.uploaded];
+    const hit = all.find(x => x.path === path);
+    return hit ? hit.name : path;
+  };
+  // A sound dropdown plus a play button. field: 'sound' or 'complete_sound'.
+  function soundPicker(person, cfg, field, label, defaultLabel) {
+    const wrap = el('span', 'sound-pick');
+    const sel = el('select');
+    sel.setAttribute('aria-label', `${label} for ${displayName(person)}`);
+    const opt = (value, text) => { const o = el('option', '', text); o.value = value; return o; };
+    sel.appendChild(opt('', defaultLabel));
+    const group = (title, list) => {
+      if (!list.length) return;
+      const g = el('optgroup');
+      g.label = title;
+      list.forEach(x => g.appendChild(opt(x.path, x.name)));
+      sel.appendChild(g);
+    };
+    group('Uploaded', soundLib.uploaded);
+    group('Built in', soundLib.builtin);
+    const value = cfg[field] || '';
+    if (value && !sel.querySelector(`option[value="${CSS.escape(value)}"]`)) {
+      sel.appendChild(opt(value, `${value} (missing)`));
+    }
+    sel.value = value;
+    const play = el('button', 'play-btn', '\u25B6');
+    play.type = 'button';
+    const sync = () => {
+      play.disabled = !sel.value;
+      play.title = sel.value ? `Play ${soundName(sel.value)}` : 'The tablet plays its own tone';
+      play.setAttribute('aria-label', play.title);
+    };
+    sync();
+    play.addEventListener('click', () => {
+      const up = soundLib.uploaded.find(x => x.path === sel.value);
+      FocusFlowSounds.play('/' + sel.value,
+        up ? { volume: up.volume / 100, start: up.start, end: up.end } : null, { exclusive: true });
+    });
+    sel.addEventListener('change', () => {
+      sync();
+      saveSetting(person, { [field]: sel.value || null });
+    });
+    wrap.append(el('span', '', label), sel, play);
+    return wrap;
+  }
+  function soundPickers(person, cfg) {
+    const row = el('div', 'person-sounds');
+    row.append(
+      soundPicker(person, cfg, 'sound', 'Start', 'Beeps (default)'),
+      soundPicker(person, cfg, 'complete_sound', 'Done', 'Rising tone (default)'),
+    );
+    return row;
+  }
+
+  // --- SCHEDULES ------------------------------------------------------------
+  const elActiveSel = $('active-sel');
+  const elEditSel = $('edit-sel');
+  const elEditingNote = $('editing-note');
+  const elSchedMsg = $('sched-msg');
+  const elSchedFile = $('sched-file');
+  function schedMsg(text, isError) {
+    elSchedMsg.textContent = text;
+    elSchedMsg.className = isError ? 'page-msg error' : 'page-msg';
+  }
+  async function api(path, body) {
+    const res = await FocusFlowAuth.fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data.error || `HTTP ${res.status}`) +
+        (data.details && data.details.length ? ': ' + data.details.join('; ') : ''));
+    }
+    return data;
+  }
+  async function loadLists() {
+    const [a, b] = await Promise.all([
+      FocusFlowAuth.fetch('/api/schedules'), FocusFlowAuth.fetch('/api/sounds')]);
+    if (a.ok) schedList = await a.json();
+    if (b.ok) soundLib = await b.json();
+  }
+  function renderSchedPickers() {
+    const fill = (sel, value) => {
+      sel.replaceChildren(...schedList.schedules.map(x => {
+        const o = el('option', '', `${x.name} (${x.people} ${x.people === 1 ? 'person' : 'people'}, ` +
+          `${x.tasks} task${x.tasks === 1 ? '' : 's'})`);
+        o.value = x.name;
+        return o;
+      }));
+      sel.value = value;
+    };
+    fill(elActiveSel, schedList.active);
+    fill(elEditSel, editingName);
+    const other = editingName && editingName !== schedList.active;
+    elEditingNote.hidden = !other;
+    elEditingNote.textContent = other
+      ? `You're editing ${editingName}. The tablet is showing ${schedList.active}, so changes here won't show there until ${editingName} is chosen above.`
+      : '';
+    $('sched-delete').disabled = !other;
+    $('sched-delete').title = other ? `Delete ${editingName}` : 'The schedule the tablet is showing can\'t be deleted';
+    const url = new URL(location.href);
+    url.searchParams.set('schedule', editingName || '');
+    history.replaceState(null, '', url);
+  }
+  const askName = (question, suggestion = '') => {
+    const n = prompt(`${question}\nUse ${schedList.name_rule || 'letters, numbers and spaces'}.`, suggestion);
+    return n === null ? null : n.trim();
+  };
+  // Run a schedule action, then reload everything.
+  async function schedAction(fn) {
+    try {
+      const text = await fn();
+      if (text) schedMsg(text, false);
+    } catch (err) {
+      if (err instanceof FocusFlowAuth.AuthError) return;
+      schedMsg(err.message || 'Could not reach the server.', true);
+    }
+    await refresh();
+  }
+
+  elActiveSel.addEventListener('change', () => schedAction(async () => {
+    const name = elActiveSel.value;
+    await api('/api/schedules/active', { name });
+    return `The tablet now shows ${name}.`;
+  }));
+  elEditSel.addEventListener('change', () => {
+    editingName = elEditSel.value;
+    schedMsg('', false);
+    refresh();
+  });
+  $('sched-new').addEventListener('click', () => schedAction(async () => {
+    const name = askName('Name for the new, empty schedule:');
+    if (!name) return '';
+    await api('/api/schedules', { name });
+    editingName = name;
+    return `Created ${name}. Add its tasks below.`;
+  }));
+  $('sched-copy').addEventListener('click', () => schedAction(async () => {
+    const name = askName(`Name for a copy of ${editingName}:`, `${editingName} copy`);
+    if (!name) return '';
+    await api('/api/schedules', { name, copy_from: editingName });
+    editingName = name;
+    return `Created ${name} as a copy of the schedule you were editing.`;
+  }));
+  $('sched-rename').addEventListener('click', () => schedAction(async () => {
+    const old = editingName;
+    const name = askName(`New name for ${old}:`, old);
+    if (!name || name === old) return '';
+    await api('/api/schedules/rename', { name: old, new_name: name });
+    editingName = name;
+    return `Renamed ${old} to ${name}.`;
+  }));
+  $('sched-delete').addEventListener('click', () => schedAction(async () => {
+    const name = editingName;
+    if (!confirm(`Delete the schedule ${name}, with all its tasks and settings? This can't be undone ` +
+      '(download it first to keep a copy).')) return '';
+    await api('/api/schedules/delete', { name });
+    editingName = null;
+    return `Deleted ${name}.`;
+  }));
+  $('sched-download').addEventListener('click', () => schedAction(async () => {
+    const res = await FocusFlowAuth.fetch(`/api/schedule?name=${enc(editingName)}&download=1`);
+    if (!res.ok) throw new Error(`Download failed (HTTP ${res.status}).`);
+    const blob = await res.blob();
+    const name = `${editingName}.json`;
+    const app = window.FocusFlowApp;
+    if (app && typeof app.saveFile === 'function') {
+      // In the admin app a WebView can't download by itself: hand it over.
+      const b64 = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1]);
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(blob);
+      });
+      return app.saveFile(name, 'application/json', b64);
+    }
+    const a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return `Downloaded ${name}.`;
+  }));
+  $('sched-import').addEventListener('click', () => { elSchedFile.value = ''; elSchedFile.click(); });
+  elSchedFile.addEventListener('change', () => schedAction(async () => {
+    const file = elSchedFile.files[0];
+    if (!file) return '';
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) {
+      throw new Error(`${file.name} isn't a JSON file.`);
+    }
+    const base = file.name.replace(/\.json$/i, '');
+    const name = askName(`Name for the schedule imported from ${file.name}:`, base);
+    if (!name) return '';
+    await api('/api/schedules', { name, data });
+    editingName = name;
+    return `Imported ${file.name} as ${name}. Choose it above to show it on the tablet.`;
+  }));
+
   async function refresh() {
     try {
-      renderWeek(await loadSchedule());
+      await loadLists();
+      const sched = await loadSchedule();
+      renderSchedPickers();
+      renderWeek(sched);
     } catch (e) {
       elWeek.replaceChildren(el('div', 'empty', 'Error loading the schedule.'));
       elPeopleList.replaceChildren();

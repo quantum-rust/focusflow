@@ -28,8 +28,8 @@ services:
       # .env; until then the dummy key is used (and the server warns).
       - FOCUSFLOW_API_KEY=${FOCUSFLOW_API_KEY:-focusflow-dummy-key}
     volumes:
-      # Live schedule: ./data/schedule.json on the Pi. Mount the folder,
-      # not the file, so saves can replace it atomically.
+      # Your schedules and sounds: ./data on the Pi. Mount the folder,
+      # not single files, so saves can replace them atomically.
       - ./data:/app/data
       - ./static:/app/static:ro
       # HTTPS: server.crt and server.key from your CA (see README, HTTPS).

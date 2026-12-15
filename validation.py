@@ -28,12 +28,16 @@ def _valid_tz(val) -> bool:
 
 # Per-person display settings that POST /api/assignee may change on their
 # own, without the rest of the schedule being checked.
-PERSON_SETTINGS = ("color", "color_deficiency", "sight", "reward_percent")
+PERSON_SETTINGS = ("color", "color_deficiency", "sight", "reward_percent",
+                   "sound", "complete_sound")
 
 
-def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list[str]:
-    """Check a person's display settings. For color_deficiency and sight,
-    None means "remove the setting" (typical vision / typical sight)."""
+def validate_person_settings(person_name: str, settings: dict[str, Any],
+                             media: set[str] | None = None) -> list[str]:
+    """Check a person's display settings. For color_deficiency, sight and
+    the sounds, None means "remove the setting" (typical vision / typical
+    sight / the tablet's built-in tones). An uploaded sound must be one of
+    `media` (default: the sounds in the library now)."""
     errors: list[str] = []
     for key in settings:
         if key not in PERSON_SETTINGS:
@@ -68,11 +72,25 @@ def validate_person_settings(person_name: str, settings: dict[str, Any]) -> list
             f"Invalid sight for '{person_name}': {sight!r} "
             f"(use one of {', '.join(SIGHT_TYPES)}, or leave it out)"
         )
+
+    for sound_field in ("sound", "complete_sound"):
+        sound_val = settings.get(sound_field)
+        if sound_val is None:
+            continue
+        if not isinstance(sound_val, str) or not SOUND_PATH_RE.match(sound_val):
+            errors.append(f"Invalid {sound_field} path for '{person_name}': {sound_val!r}")
+            continue
+        import sounds   # imports config only; no cycle
+        if sounds.is_uploaded_path(sound_val):
+            known = media if media is not None else sounds.known_paths()
+            if sound_val not in known:
+                errors.append(f"The {sound_field.replace('_', ' ')} for '{person_name}' "
+                              f"({sound_val}) isn't in the sound library.")
     return errors
 
 
 # Settings that only make sense for a real person, not for "Everyone".
-_PERSON_ONLY = ("color_deficiency", "sight", "reward_percent")
+_PERSON_ONLY = ("color_deficiency", "sight", "reward_percent", "sound", "complete_sound")
 
 
 def _check_everyone(schedules: dict[str, Any]) -> list[str]:
@@ -100,8 +118,9 @@ def _check_everyone(schedules: dict[str, Any]) -> list[str]:
     return errors
 
 
-def validate_schedule(data: Any) -> list[str]:
-    """Validate a schedule payload before writing to disk."""
+def validate_schedule(data: Any, media: set[str] | None = None) -> list[str]:
+    """Validate a schedule payload before writing to disk. Uploaded sounds
+    must be among `media` (default: the sounds in the library now)."""
     errors: list[str] = []
 
     if not isinstance(data, dict):
@@ -133,20 +152,11 @@ def validate_schedule(data: Any) -> list[str]:
             continue
 
         errors.extend(validate_person_settings(
-            person_name, {k: cfg[k] for k in PERSON_SETTINGS if k in cfg}))
+            person_name, {k: cfg[k] for k in PERSON_SETTINGS if k in cfg}, media))
 
         beeps = cfg.get("beeps", 1)
         if not isinstance(beeps, int) or beeps < 0 or beeps > 20:
             errors.append(f"Invalid beep count for '{person_name}': {beeps!r}")
-
-        for sound_field in ("sound", "complete_sound"):
-            sound_val = cfg.get(sound_field)
-            if sound_val is not None:
-                if not isinstance(sound_val, str) or not SOUND_PATH_RE.match(sound_val):
-                    errors.append(
-                        f"Invalid {sound_field} path for "
-                        f"'{person_name}': {sound_val!r}"
-                    )
 
         tasks = cfg.get("tasks", [])
         if not isinstance(tasks, list):
