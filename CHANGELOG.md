@@ -129,6 +129,10 @@ versions may contain breaking changes).
   only them. Tasks are left exactly as they are.
 
 ### Changed
+- **The apps' default server address is now `10.1.1.1`** (was `172.30.1.1`):
+  `http://10.1.1.1:8080`, or `https://10.1.1.1:8443` with your CA. Give the
+  Pi that address, or build the apps with your own (`android/gradle.properties`).
+  `focusflow-token`'s QR codes use it too unless `--url` is given.
 - **Backups hold every schedule and the uploaded sounds** (format 2).
   Backups from before still restore, as a single `Main` schedule.
 - `/api/schedule` takes `?name=` (default: the active schedule).

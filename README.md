@@ -128,7 +128,7 @@ debug mode.
 ### 4. Kiosk display (tablet)
 
 Install the FocusFlow kiosk app from [`android/`](android/README.md). It opens
-`http://172.30.1.1:8080` full screen, keeps the screen on, plays sounds
+`http://10.1.1.1:8080` full screen, keeps the screen on, plays sounds
 without needing a tap, and can be set as the tablet's Home app so it starts on
 boot.
 
@@ -424,7 +424,7 @@ without a key.
 
 - Type it into the key prompt that appears on the page, or
 - open the page with `#key=<key>` on the end, for example
-  `http://172.30.1.1:8080/admin#key=focusflow-dummy-key`. The page
+  `http://10.1.1.1:8080/admin#key=focusflow-dummy-key`. The page
   saves the key and removes it from the address. The part after `#` is never
   sent to the server.
 
@@ -471,7 +471,7 @@ needs no network and no running server.
   tablet, press Home). It finds a set-up code copied in the last few
   minutes, asks, and clears the clipboard once it's used. The key prompt
   on the pages also accepts a whole pasted set-up link.
-  `--url https://172.30.1.1:8443` makes the web link use HTTPS.
+  `--url https://10.1.1.1:8443` makes the web link use HTTPS.
 - Only a SHA-256 hash of each token is kept, in `data/tokens.json`
   (readable only by you), so a token can't be read back from the Pi.
   Lost one? Revoke it and create a new one.
@@ -747,7 +747,7 @@ To publish the Android apps, create a release there (for example tagged
 `v0.10.0`) and attach `android/focusflow-kiosk.apk` and
 `android/focusflow-admin.apk`, or from the command line:
 `gh release create v0.10.0 android/focusflow-kiosk.apk android/focusflow-admin.apk -R quantum-rust/focusflow-site`. The APKs connect to the address they were
-built for (`172.30.1.1` unless you change it), which the getting-started
+built for (`10.1.1.1` unless you change it), which the getting-started
 guide tells people.
 
 ## Therapeutic Context
@@ -878,7 +878,7 @@ authority (CA), so the API key and data aren't sent in plain text.
 
 **1. A certificate for the Pi.** Have your CA issue a server certificate
 whose Subject Alternative Names include the address the devices use,
-**`IP:172.30.1.1`** (add a `DNS:` name too if you use one), with extended key
+**`IP:10.1.1.1`** (add a `DNS:` name too if you use one), with extended key
 usage `serverAuth`. Put it on the Pi next to `docker-compose.yml`:
 
 ```bash
@@ -913,12 +913,12 @@ CA_CERT=/path/to/ca.crt ./android/build.sh
 
 The certificate is copied to `android/ca/ca.crt`, which isn't committed, and
 used for later builds. With it, both apps connect to
-`https://172.30.1.1:8443`, trust your CA (as well as the usual public ones),
+`https://10.1.1.1:8443`, trust your CA (as well as the usual public ones),
 and refuse plain HTTP. Reinstall both apps.
 
 **4. Browsers.** For the admin pages in a phone or computer browser, install
 your CA certificate on that device as a trusted CA, then open
-`https://172.30.1.1:8443/admin`.
+`https://10.1.1.1:8443/admin`.
 
 The API key is stored per address, so each device asks for it once more
 after the switch to HTTPS.

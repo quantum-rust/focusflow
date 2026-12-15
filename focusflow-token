@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import tokens  # noqa: E402  (tokens.py, next to this script)
 
-DEFAULT_URL = "http://172.30.1.1:8080"
+DEFAULT_URL = "http://10.1.1.1:8080"
 
 
 def tokens_file(args) -> str:

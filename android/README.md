@@ -5,7 +5,7 @@ Two apps, built together: the **Kiosk** app for the tablet (below) and the
 
 The Kiosk app opens the FocusFlow display page full screen on the tablet:
 
-- Opens `http://172.30.1.1:8080` on launch.
+- Opens `http://10.1.1.1:8080` on launch.
 - Runs full screen in immersive mode, keeps the screen on, and blocks Back.
 - JavaScript and `localStorage` are enabled.
 - Sounds play without anyone tapping the screen first. Both the media files
@@ -95,7 +95,7 @@ the old app before the new one will install.
 
 - The app allows plain HTTP (`usesCleartextTraffic`) because the server is HTTP
   on the LAN.
-- Both apps use the Pi's address, `172.30.1.1`, rather than a host name, so
+- Both apps use the Pi's address, `10.1.1.1`, rather than a host name, so
   they don't depend on local DNS. Give the Pi a fixed address (a DHCP
   reservation or a static IP) so it doesn't change. If it does, rebuild with
   `KIOSK_URL=http://<new-ip>:8080 ./android/build.sh`.
@@ -119,7 +119,7 @@ CA_CERT=/path/to/ca.crt ./android/build.sh
 ```
 
 The CA certificate is copied to `android/ca/ca.crt` (not committed) and
-built into both apps. They then use `https://172.30.1.1:8443`, trust your CA
+built into both apps. They then use `https://10.1.1.1:8443`, trust your CA
 and the usual public CAs, and refuse plain HTTP. Delete `android/ca/ca.crt`
 to go back to plain HTTP. `KIOSK_URL=...` still overrides the address.
 
