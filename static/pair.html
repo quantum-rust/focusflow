@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FocusFlow Tablets</title>
+<style>
+  .brand { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+  .brand img { width: 44px; height: 36px; display: block; }
+  .brand-name { font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; font-weight: 900; font-size: 1.6rem; letter-spacing: -0.02em; color: #0B3D5C; }
+  .brand-name .flow { color: #1F6F9F; }
+  .brand-sub { font-weight: 700; font-size: 1rem; color: #3E6A85; margin-left: 0.25rem; }
+  :root { --primary: #1F6F9F; --bg: #F3F9FC; --card-bg: #ffffff; --text: #0B3D5C; --danger: #d32f2f; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 1rem; color: var(--primary); }
+  .nav { margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+  .nav a { color: var(--primary); font-weight: 600; text-decoration: none; }
+  .section { margin-bottom: 1.5rem; background: var(--card-bg); padding: 1rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); max-width: 32rem; }
+  .section-title { font-weight: 700; font-size: 1.1rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.25rem; margin-bottom: 0.5rem; }
+  .hint { font-size: 0.85rem; color: #666; margin: 0 0 0.75rem; }
+  label { display: block; font-weight: 600; font-size: 0.9rem; margin: 0.75rem 0 0.25rem; }
+  input { padding: 0.6rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 1.05rem; width: 100%; background: #fff; }
+  #code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; text-transform: uppercase; font-size: 1.4rem; }
+  .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.9rem; }
+  .btn { border: none; padding: 0.6rem 0.9rem; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-light { background: #eee; color: var(--text); }
+  .found { background: #F3F9FC; border-radius: 6px; padding: 0.6rem 0.75rem; font-size: 0.95rem; }
+  .warn { background: #FFF4E5; color: #7a4a00; border-radius: 6px; padding: 0.6rem 0.75rem; font-size: 0.9rem; margin-top: 0.75rem; }
+  .msg { font-size: 0.95rem; min-height: 1.2em; margin-top: 0.75rem; color: #2e7d32; overflow-wrap: anywhere; }
+  .msg.error { color: #c62828; }
+  [hidden] { display: none !important; }
+  .tablet { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid #eee; }
+  .tablet:last-child { border-bottom: none; }
+  .tablet .who { flex: 1; min-width: 0; }
+  .tablet .name { font-weight: 700; overflow-wrap: anywhere; }
+  .tablet .meta { font-size: 0.8rem; color: #666; }
+  .btn-danger { background: #d32f2f; color: #fff; }
+  .empty { color: #666; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<header style="margin-bottom: 0.75rem;"><a class="brand" href="/admin" aria-label="FocusFlow Tablets"><img src="/img/logo-mark.svg" alt=""><span class="brand-name">Focus<span class="flow">Flow</span></span><span class="brand-sub">Tablets</span></a></header>
+<div class="nav"><a href="/admin">&larr; Admin</a><a href="/admin/schedule">Weekly schedule</a><a href="/admin/sounds">Sounds</a></div>
+<h1>Tablets</h1>
+
+<div class="section">
+  <div class="section-title">Your tablets</div>
+  <p class="hint">Remove a tablet you no longer use, or one that's lost. It stops showing the day
+    at once and shows a new set-up code instead.</p>
+  <div id="tablets"><div class="empty">Loading&hellip;</div></div>
+</div>
+<div class="msg" id="list-msg" role="status"></div>
+
+<h2 style="font-size:1.2rem;color:var(--primary);margin:1.5rem 0 0.75rem">Add a tablet</h2>
+<div class="section">
+  <div class="section-title">1. The tablet's code</div>
+  <p class="hint">Open FocusFlow on the new tablet. It shows a QR code and a set-up code.
+    Scan the QR code with this phone's camera, or type the code here.</p>
+  <form id="find-form">
+    <label for="code">Set-up code</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7P-2QX" maxlength="9" required>
+    <div class="row"><button class="btn btn-primary" type="submit">Find tablet</button></div>
+  </form>
+</div>
+
+<div class="section" id="approve-box" hidden>
+  <div class="section-title">2. Name and approve it</div>
+  <div class="found" id="found"></div>
+  <div class="warn" id="warning" hidden></div>
+  <form id="approve-form">
+    <label for="name">Tablet name</label>
+    <input id="name" maxlength="40" required placeholder="Kitchen tablet">
+    <p class="hint" style="margin-top:0.4rem">A tablet can only show the display: it can't tick off tasks or change anything.
+      You can remove it later under Your tablets.</p>
+    <div class="row">
+      <button class="btn btn-primary" type="submit" id="approve">Approve</button>
+      <button class="btn btn-light" type="button" id="deny">Not this one</button>
+    </div>
+  </form>
+</div>
+<div class="msg" id="msg" role="status"></div>
+
+<script src="/js/auth.js"></script>
+<script>
+'use strict';
+(function () {
+  const $ = id => document.getElementById(id);
+  let code = null;
+  let dummyConfirmed = false;
+
+  function say(text, error) {
+    $('msg').textContent = text;
+    $('msg').className = 'msg' + (error ? ' error' : '');
+  }
+  const tidy = v => v.toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+  async function api(url, body) {
+    const opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) } : {};
+    const res = await FocusFlowAuth.fetch(url, opts);
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  }
+
+  async function find(value) {
+    const c = tidy(value);
+    if (c.length !== 6) { say('A set-up code has 6 letters and numbers, like K7P-2QX.', true); return; }
+    say('');
+    $('approve-box').hidden = true;
+    let r;
+    try { r = await api('/api/pair/' + encodeURIComponent(c)); }
+    catch (e) { if (!(e instanceof FocusFlowAuth.AuthError)) say('Can’t reach FocusFlow.', true); return; }
+    if (!r.res.ok) { say(r.data.error || `Not found (HTTP ${r.res.status}).`, true); return; }
+    code = r.data.code;
+    const mins = Math.max(1, Math.round(r.data.expires_in / 60));
+    $('found').textContent = `Tablet ${r.data.display} is waiting` +
+      (r.data.address ? ` (network address ${r.data.address})` : '') +
+      `. Check the tablet shows the same code. This code works for ${mins} more minute${mins === 1 ? '' : 's'}.`;
+    $('warning').hidden = !r.data.warning;
+    $('warning').textContent = r.data.warning || '';
+    $('approve-box').hidden = false;
+    $('name').focus();
+  }
+
+  $('code').addEventListener('input', e => {
+    const c = tidy(e.target.value).slice(0, 6);
+    e.target.value = c.length > 3 ? c.slice(0, 3) + '-' + c.slice(3) : c;
+  });
+  $('find-form').addEventListener('submit', e => { e.preventDefault(); find($('code').value); });
+
+  $('approve-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!code) return;
+    const body = { code, name: $('name').value.trim() };
+    if (!$('warning').hidden) {
+      if (!dummyConfirmed && !confirm($('warning').textContent + '\n\nApprove the tablet anyway?')) return;
+      dummyConfirmed = true;
+      body.confirm = true;
+    }
+    $('approve').disabled = true;
+    let r;
+    try { r = await api('/api/pair/approve', body); }
+    catch (err) { if (!(err instanceof FocusFlowAuth.AuthError)) say('Can’t reach FocusFlow.', true); $('approve').disabled = false; return; }
+    $('approve').disabled = false;
+    if (!r.res.ok) { say(r.data.error || `Not approved (HTTP ${r.res.status}).`, true); return; }
+    $('approve-box').hidden = true;
+    $('code').value = '';
+    code = null;
+    say(`Approved: ${r.data.name}. The tablet starts showing the day in a few seconds.`);
+    loadTablets();
+  });
+
+  $('deny').addEventListener('click', async () => {
+    if (!code) return;
+    try { await api('/api/pair/deny', { code }); } catch (e) { return; }
+    $('approve-box').hidden = true;
+    code = null;
+    say('Declined. The tablet shows a new code.');
+  });
+
+  // --- Your tablets -------------------------------------------------------
+
+  function ago(sec) {
+    const d = Math.max(0, Date.now() / 1000 - sec);
+    if (d < 120) return 'just now';
+    if (d < 3600) return `${Math.round(d / 60)} minutes ago`;
+    if (d < 172800) return `${Math.round(d / 3600)} hours ago`;
+    return `${Math.round(d / 86400)} days ago`;
+  }
+
+  function listSay(text, error) {
+    $('list-msg').textContent = text;
+    $('list-msg').className = 'msg' + (error ? ' error' : '');
+  }
+
+  async function loadTablets() {
+    let r;
+    try { r = await api('/api/tablets'); }
+    catch (e) { if (!(e instanceof FocusFlowAuth.AuthError)) listSay('Can\u2019t reach FocusFlow.', true); return; }
+    if (!r.res.ok) { listSay(r.data.error || `Couldn\u2019t load tablets (HTTP ${r.res.status}).`, true); return; }
+    const box = $('tablets');
+    box.replaceChildren();
+    if (!r.data.tablets.length) {
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'No tablets have their own key yet. A tablet using the shared key isn\u2019t listed.';
+      box.appendChild(e);
+      return;
+    }
+    for (const t of r.data.tablets) {
+      const row = document.createElement('div');
+      row.className = 'tablet';
+      const who = document.createElement('div');
+      who.className = 'who';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = t.name;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const added = t.created ? new Date(t.created).toLocaleDateString() : '';
+      meta.textContent = (t.last_seen ? `Last seen ${ago(t.last_seen)}` +
+        (t.address ? ` at ${t.address}` : '') : 'Not seen yet') + (added ? ` \u00b7 added ${added}` : '');
+      who.append(name, meta);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-danger';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => removeTablet(t, remove));
+      row.append(who, remove);
+      box.appendChild(row);
+    }
+  }
+
+  async function removeTablet(t, button) {
+    if (!confirm(`Remove ${t.name}? It stops showing the day and shows a set-up code; ` +
+        'a parent can approve it again later.')) return;
+    button.disabled = true;
+    let r;
+    try { r = await api(`/api/tablets/${encodeURIComponent(t.id)}/remove`, {}); }
+    catch (e) { button.disabled = false; if (!(e instanceof FocusFlowAuth.AuthError)) listSay('Can\u2019t reach FocusFlow.', true); return; }
+    if (!r.res.ok) { button.disabled = false; listSay(r.data.error || `Not removed (HTTP ${r.res.status}).`, true); return; }
+    listSay(`Removed ${r.data.name}.`);
+    loadTablets();
+  }
+
+  loadTablets();
+
+  // Opened from the tablet's QR code: /admin/pair?code=K7P2QX
+  const fromLink = new URLSearchParams(location.search).get('code');
+  if (fromLink) {
+    $('code').value = tidy(fromLink).replace(/^(.{3})(.+)$/, '$1-$2');
+    find(fromLink);
+  }
+})();
+</script>
+</body>
+</html>

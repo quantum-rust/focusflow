@@ -9,6 +9,19 @@ versions may contain breaking changes).
 ## [Unreleased]
 
 ### Added
+
+- **Set up a tablet from the tablet.** A tablet without a key shows a QR code
+  and a six-character code. Scan it with a parent's phone: FocusFlow Admin opens
+  the new **Add a tablet** page, where a parent names it and approves. The
+  tablet then gets its own display-only token, with nothing to run on the Pi.
+  New endpoints: `POST /api/pair/start` and `/api/pair/status` (no key, for
+  the tablet), `GET /api/pair/<code>`, `POST /api/pair/approve` and
+  `/api/pair/deny` (parent). `FOCUSFLOW_PAIRING=off` turns it off.
+- FocusFlow Admin 1.1 opens a tablet's `focusflow://admin/pair` QR code.
+- **Remove tablets from the admin app.** The new **Tablets** page lists each
+  tablet with its own key, with when and where it was last seen, and removes
+  one: it stops showing the day at once and shows a new set-up code.
+  `GET /api/tablets` and `POST /api/tablets/<id>/remove` (parent).
 - **Schedules you can switch between,** such as School and Holiday. Each is
   complete on its own (tasks and every person's settings), stored as
   `data/schedules/<name>.json`. **Showing on the tablet** on the admin and

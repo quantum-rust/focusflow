@@ -9,6 +9,10 @@
  *
  * Pages call FocusFlowAuth.fetch(url, options) instead of fetch(). Without
  * a key it doesn't contact the server: it shows the prompt and rejects.
+ *
+ * On the tablet page, pair.js sets window.FocusFlowPairing: then a missing
+ * or refused key shows the tablet's own set-up screen (a QR code for a
+ * parent to scan) instead of the prompt, which stays one tap away.
  */
 'use strict';
 
@@ -66,7 +70,12 @@
   const TABLET_ONLY = 'This device has a tablet token, which only shows the display. ' +
     'Enter a parent token to use this page.';
 
+  // The tablet's set-up screen replaces the prompt, unless someone chose
+  // to type a key instead.
+  let typeKeyInstead = false;
   function showPrompt(message) {
+    const pairing = window.FocusFlowPairing;
+    if (pairing && !typeKeyInstead && pairing.show(message)) return;
     if (prompt) {
       prompt.querySelector('.ff-auth-msg').textContent = message;
       return;
@@ -161,6 +170,10 @@
     fetch: authFetch,
     hasKey: () => Boolean(getKey()),
     forget: () => setKey(''),
+    // Save a key the page obtained (tablet set-up) and start afresh.
+    useKey: key => { setKey(key); refused = false; location.reload(); },
+    // Show the classic key prompt instead of the tablet's set-up screen.
+    askForKey: () => { typeKeyInstead = true; showPrompt(refused ? REFUSED : ASK); },
     AuthError,
   };
 })();

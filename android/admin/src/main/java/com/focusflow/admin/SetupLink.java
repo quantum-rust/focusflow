@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
  * Set-up links from ./focusflow-token's QR codes:
  *   focusflow://kiosk/setup?token=fft_...   (tablet tokens, this kiosk app)
  *   focusflow://admin/setup?token=fft_...   (parent tokens, the admin app)
+ *   focusflow://admin/pair?code=K7P2QX      (a new tablet's code, shown on
+ *                                            the tablet: opens Add a tablet)
  * Only the token comes from the link; the server is always the one the app
  * was built for.
  */
@@ -93,6 +95,21 @@ final class SetupLink {
                 || !"/setup".equals(u.getPath())) return null;
         String t = u.getQueryParameter("token");
         return t != null && TOKEN.matcher(t).matches() ? t : null;
+    }
+
+    private static final Pattern PAIR_CODE = Pattern.compile("[0-9A-Za-z]{6}");
+
+    /** The tablet code in a focusflow://admin/pair link, or null. */
+    static String pairCode(Uri u) {
+        if (u == null || !SCHEME.equals(u.getScheme()) || !"admin".equals(u.getHost())
+                || !"/pair".equals(u.getPath())) return null;
+        String c = u.getQueryParameter("code");
+        return c != null && PAIR_CODE.matcher(c).matches() ? c.toUpperCase(java.util.Locale.ROOT) : null;
+    }
+
+    /** The Add a tablet page with a tablet's code filled in. */
+    static String pairPageUrl(String base, String code) {
+        return trim(base) + "/admin/pair?code=" + code;
     }
 
     // --- Codes copied by a camera app ----------------------------------------

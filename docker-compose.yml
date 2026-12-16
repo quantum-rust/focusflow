@@ -27,6 +27,9 @@ services:
       # API key for the pages and any other client. Set FOCUSFLOW_API_KEY in
       # .env; until then the dummy key is used (and the server warns).
       - FOCUSFLOW_API_KEY=${FOCUSFLOW_API_KEY:-focusflow-dummy-key}
+      # New tablets show a QR code for a parent to approve. Set
+      # FOCUSFLOW_PAIRING=off in .env to allow only ./focusflow-token.
+      - FOCUSFLOW_PAIRING=${FOCUSFLOW_PAIRING:-on}
     volumes:
       # Your schedules and sounds: ./data on the Pi. Mount the folder,
       # not single files, so saves can replace them atomically.

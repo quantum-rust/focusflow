@@ -37,6 +37,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="focusflow" android:host="admin" android:path="/setup" />
             </intent-filter>
+            <!-- A new tablet's QR code: opens Add a tablet with its code. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="focusflow" android:host="admin" android:path="/pair" />
+            </intent-filter>
         </activity>
 
         <!-- Watches the server for tasks that start or run out of time. -->

@@ -35,6 +35,7 @@ from config import (
 )
 import backup
 import history
+import pairing
 import schedules
 import sounds
 import tokens
@@ -108,6 +109,22 @@ def _shared_key_ok(key: str) -> bool:
         return False
     return hmac.compare_digest(key.encode(), API_KEY.encode())
 
+SEEN_KEY = "tokens:seen"     # Redis hash: token id -> {"at", "address"}
+_seen_written: dict[str, float] = {}
+
+def _note_seen(token_id: str) -> None:
+    """When and where a tablet was last seen, for the Tablets page. Written
+    at most once a minute per tablet."""
+    now = time.time()
+    if now - _seen_written.get(token_id, 0) < 60:
+        return
+    _seen_written[token_id] = now
+    try:
+        redis_client.hset(SEEN_KEY, token_id, json.dumps(
+            {"at": int(now), "address": request.remote_addr or ""}))
+    except Exception:   # never refuse a request over this
+        logger.debug("Couldn't note when tablet %s was seen.", token_id, exc_info=True)
+
 def _role_for(key: str) -> str | None:
     """'parent' or 'tablet' for a valid key or token, else None."""
     try:
@@ -117,6 +134,9 @@ def _role_for(key: str) -> str | None:
         entry = None
     if entry:
         g.token_name = entry.get("name")
+        g.token_id = entry.get("id")
+        if entry["role"] == "tablet":
+            _note_seen(entry["id"])
         return entry["role"]
     return "parent" if _shared_key_ok(key) else None
 
@@ -139,11 +159,17 @@ def _log_refusal(addr: str | None, reason: str) -> None:
                        "address are logged once a minute)", request.method,
                        request.path, addr, reason)
 
+# The only /api/ requests that need no key: see pairing.py.
+PAIRING_OPEN = {("POST", "/api/pair/start"), ("POST", "/api/pair/status")}
+
 @app.before_request
 def require_api_key():
     """Refuse API requests without the right key. Pages and static files
     stay open: they hold no data, and need to load to ask for the key."""
     if not request.path.startswith("/api/"):
+        return None
+    # A tablet without a key asks to be set up, and checks on its request.
+    if (request.method, request.path) in PAIRING_OPEN:
         return None
     key = _request_key()
     role = _role_for(key) if key is not None else None
@@ -359,6 +385,119 @@ def update_assignee() -> Response:
     logger.info("Updated %s for %s in %s.", ", ".join(sorted(settings)), person, name)
     return jsonify({"success": True, "person": person, "schedule": name,
                     **{k: cfg.get(k) for k in settings}})
+
+@app.route("/admin/pair")
+def admin_pair() -> Response:
+    return send_from_directory("static", "pair.html")
+
+@app.errorhandler(pairing.PairingError)
+def _pairing_error(exc: pairing.PairingError) -> Response:
+    return jsonify({"error": str(exc)}), exc.status
+
+@app.route("/api/pair/start", methods=["POST"])
+def pair_start() -> Response:
+    """No key needed. A tablet asks to be set up: returns the code to show,
+    its QR code, and the secret the tablet checks back with."""
+    result = pairing.start(request.remote_addr)
+    logger.info("Tablet set-up requested from %s (code %s).", request.remote_addr,
+                result["display"])
+    return _no_store(jsonify(result))
+
+@app.route("/api/pair/status", methods=["POST"])
+def pair_status() -> Response:
+    """No key needed. {"code", "poll"}: pending, expired, denied, or approved
+    with the tablet's token (given once)."""
+    body = request.get_json(silent=True) or {}
+    return _no_store(jsonify(pairing.status(body.get("code"), body.get("poll"))))
+
+def _using_dummy_key() -> bool:
+    """This request uses the public dummy key, which stops working as soon
+    as any device token exists (such as the one approving a tablet makes)."""
+    return API_KEY == DUMMY_API_KEY and _request_key() == DUMMY_API_KEY
+
+DUMMY_WARNING = ("This phone uses the temporary dummy key, which stops working once "
+                 "any device has its own key. After this tablet is set up, this phone "
+                 "will need a parent key: make one on the Pi with "
+                 "./focusflow-token create \"Mum's phone\" --role parent --qr.")
+
+@app.route("/api/pair/<code>")
+def pair_info(code: str) -> Response:
+    """A waiting tablet, for a parent to check before approving."""
+    info = pairing.info(code)
+    if _using_dummy_key():
+        info["warning"] = DUMMY_WARNING
+    return _no_store(jsonify(info))
+
+@app.route("/api/pair/approve", methods=["POST"])
+def pair_approve() -> Response:
+    """{"code", "name"}: make a tablet token for the waiting tablet."""
+    body = request.get_json(silent=True) or {}
+    name = body.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return jsonify({"error": "Give the tablet a name, like Kitchen tablet."}), 400
+    if _using_dummy_key() and body.get("confirm") is not True:
+        return jsonify({"error": DUMMY_WARNING, "code": "dummy"}), 409
+
+    def make_token():
+        try:
+            return token_store.create(name.strip(), "tablet")
+        except ValueError as exc:
+            raise pairing.PairingError(str(exc)) from None
+    result = pairing.approve(body.get("code"), make_token)
+    who = getattr(g, "token_name", None) or "the shared key"
+    logger.info("Tablet %s set up (token %s), approved by %s.", result["name"],
+                result["id"], who)
+    return jsonify({"success": True, **result})
+
+@app.route("/api/tablets")
+def list_tablets() -> Response:
+    """The tablets set up with their own token (not revoked), newest first,
+    with when each was last seen."""
+    try:
+        seen = redis_client.hgetall(SEEN_KEY)
+    except Exception:
+        seen = {}
+    out = []
+    for t in token_store.all():
+        if t.get("role") != "tablet" or t.get("revoked"):
+            continue
+        try:
+            last = json.loads(seen.get(t["id"], "null"))
+        except ValueError:
+            last = None
+        out.append({"id": t["id"], "name": t.get("name"), "created": t.get("created"),
+                    "last_seen": last["at"] if last else None,
+                    "address": last.get("address") or None if last else None})
+    out.sort(key=lambda t: t.get("created") or "", reverse=True)
+    return _no_store(jsonify({"tablets": out}))
+
+@app.route("/api/tablets/<token_id>/remove", methods=["POST"])
+def remove_tablet(token_id: str) -> Response:
+    """Revoke a tablet's token: it stops showing the day and shows a new
+    set-up code. Only tablet tokens can be removed here."""
+    entry = next((t for t in token_store.all() if t.get("id") == token_id
+                  and t.get("role") == "tablet" and not t.get("revoked")), None)
+    if entry is None:
+        return jsonify({"error": "That tablet isn't set up any more."}), 404
+    try:
+        token_store.revoke(token_id)
+    except (OSError, ValueError) as exc:
+        logger.error("Couldn't remove tablet %s: %s", token_id, exc)
+        return jsonify({"error": f"Couldn't remove the tablet: {exc}"}), 500
+    try:
+        redis_client.hdel(SEEN_KEY, token_id)
+    except Exception:
+        pass
+    who = getattr(g, "token_name", None) or "the shared key"
+    logger.info("Tablet %s (token %s) removed by %s.", entry.get("name"), token_id, who)
+    return jsonify({"success": True, "name": entry.get("name")})
+
+@app.route("/api/pair/deny", methods=["POST"])
+def pair_deny() -> Response:
+    body = request.get_json(silent=True) or {}
+    pairing.deny(body.get("code"))
+    logger.info("Tablet set-up request refused.")
+    return jsonify({"success": True})
 
 def _sound_users() -> dict[str, list[str]]:
     """Who uses each sound: path -> ["Sam (School, start)", ...]."""

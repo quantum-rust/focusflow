@@ -139,6 +139,7 @@ Both apps open `focusflow://` set-up links, which `./focusflow-token create
 |---|---|---|
 | `focusflow://kiosk/setup?token=fft_…` | Kiosk app | tablet |
 | `focusflow://admin/setup?token=fft_…` | Admin app | parent |
+| `focusflow://admin/pair?code=K7P2QX` | Admin app | shown on a new tablet: opens **Add a tablet** to approve it |
 
 If the camera only copies the link (LineageOS's camera does), open the app:
 when it comes to the front it looks for a FocusFlow set-up link copied in

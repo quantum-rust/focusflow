@@ -135,6 +135,19 @@ boot.
 Any kiosk browser that can autoplay sound also works: point it at
 `http://<server-ip>:8080`.
 
+**Setting up a new tablet:** a tablet without a key shows **Set up this
+tablet**, with a QR code and a six-character code such as `K7P-2QX`. On a
+parent's phone, scan the QR code with the camera: FocusFlow Admin opens
+**Add a tablet** with the code filled in (or open **Add a tablet** from the
+admin page and type the code). Check the codes match, name the tablet and
+tap **Approve**. The tablet gets its own display-only token and starts
+showing the day within a few seconds. See [Tablet set-up from the
+tablet](#tablet-set-up-from-the-tablet).
+
+**Removing a tablet:** the admin page's **Tablets** page lists each tablet
+with its own key, when and where it was last seen, and a **Remove** button.
+A removed tablet stops showing the day at once and shows a new set-up code.
+
 ### 5. Admin page (phone)
 
 Install the **FocusFlow Admin** app from [`android/`](android/README.md#focusflow-admin-app-parents-phone)
@@ -483,6 +496,42 @@ needs no network and no running server.
   for a parent token.
 - Tokens aren't included in backups (a restore could otherwise bring back
   a revoked token); create them again after moving to a new Pi.
+
+### Tablet set-up from the tablet
+
+A tablet can also ask for its own token, so there's nothing to run on the Pi:
+
+1. The tablet page, with no key (or a refused one), calls
+   `POST /api/pair/start`, which needs no key. It gets a six-character
+   code, a QR code holding `focusflow://admin/pair?code=<code>`, and a
+   secret it keeps to itself.
+2. A parent opens `/admin/pair?code=<code>` (the FocusFlow Admin app opens
+   it from the QR code), checks the code, names the tablet and approves:
+   `POST /api/pair/approve {"code", "name"}`, with a parent key. That makes a
+   `tablet` token, as `./focusflow-token create … --role tablet` would.
+   **Not this one** (`POST /api/pair/deny`) refuses it.
+3. The tablet polls `POST /api/pair/status {"code", "poll"}` with its
+   secret, receives the token once, saves it and starts.
+
+- Only a parent can approve, and only the tablet holding the secret can
+  collect the token: someone who sees or scans the code can't.
+- Codes last 15 minutes (the tablet then shows a new one). An approved token
+  waits 2 minutes to be collected. At most 10 tablets wait at once, and one
+  network address can ask 6 times in 15 minutes.
+- The server logs each request and approval, with the approving token's name.
+- Approving with the dummy key warns first: the new tablet token retires the
+  dummy key, so the phone then needs a parent token.
+- **Enter a key instead** on the tablet's set-up screen shows the usual key
+  prompt.
+- `FOCUSFLOW_PAIRING=off` in `.env` turns this off; tablets then show a
+  message saying so, and set-up works only with `./focusflow-token`.
+- **Tablets** (`/admin/pair`) lists the tablets with their own token
+  (`GET /api/tablets`: name, when added, and when and from which address
+  each was last seen, noted at most once a minute) and removes one
+  (`POST /api/tablets/<id>/remove`, which revokes its token as
+  `./focusflow-token revoke` does). Only tablet tokens are listed and can
+  be removed there; parent tokens are managed with `./focusflow-token`.
+  A removed tablet shows a new set-up code within a second or two.
 
 **The shared key alongside tokens:** the dummy key stops working as soon as
 any token exists. Your own `FOCUSFLOW_API_KEY` keeps working as a parent key

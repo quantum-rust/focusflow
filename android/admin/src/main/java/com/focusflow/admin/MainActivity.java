@@ -125,6 +125,11 @@ public class MainActivity extends Activity {
     private void handleSetupLink(Intent intent) {
         if (!SetupLink.isLink(intent)) return;
         setIntent(new Intent(Intent.ACTION_MAIN));   // handle each link once
+        String pair = SetupLink.pairCode(intent.getData());
+        if (pair != null) {
+            openPairPage(pair);
+            return;
+        }
         String token = SetupLink.token(intent, "admin");
         if (token == null) {
             Toast.makeText(this, "That isn't a FocusFlow set-up code for this app.",
@@ -140,6 +145,12 @@ public class MainActivity extends Activity {
     private void checkClipboard() {
         String link = SetupLink.recentCopiedLink(this, clipSeen);
         if (link == null) return;
+        String pair = SetupLink.pairCode(android.net.Uri.parse(link));
+        if (pair != null) {
+            SetupLink.clearClipboard(this);
+            openPairPage(pair);
+            return;
+        }
         String token = SetupLink.tokenFromUri(android.net.Uri.parse(link), "admin");
         if (token == null) {
             Toast.makeText(this, "The copied set-up code is for the other FocusFlow app.",
@@ -147,6 +158,11 @@ public class MainActivity extends Activity {
             return;
         }
         confirmSetup(token, true);
+    }
+
+    /** A new tablet's QR code: open Add a tablet with its code (the page asks to approve). */
+    private void openPairPage(String code) {
+        if (webView != null) webView.loadUrl(SetupLink.pairPageUrl(Api.base(), code));
     }
 
     private void confirmSetup(String token, boolean copied) {
